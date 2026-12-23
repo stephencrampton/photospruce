@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title">
+  <title id="title">PhotoSpruce</title>
+  <defs>
+    <path id="blade" d="M34.57 7.87A58 58 0 0 1 92.43 11.92L32.29 44Z"/>
+  </defs>
+  <g fill="#014431">
+    <use href="#blade"/>
+    <use href="#blade" transform="rotate(60 60 60)" fill="#008450"/>
+    <use href="#blade" transform="rotate(120 60 60)" fill="#52cf79"/>
+    <use href="#blade" transform="rotate(180 60 60)"/>
+    <use href="#blade" transform="rotate(240 60 60)" fill="#008450"/>
+    <use href="#blade" transform="rotate(300 60 60)" fill="#52cf79"/>
+    <path fill-rule="evenodd" d="M60 27 88.58 43.5V76.5L60 93 31.42 76.5V43.5Z
+      M60 32 47 50H54L42 64H51L38 78H55.5V86H64.5V78H82L69 64H78L66 50H73Z"/>
+  </g>
+</svg>

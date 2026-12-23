@@ -1,0 +1,64 @@
+.DEFAULT_GOAL := help
+
+UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
+
+.PHONY: help install test check format clean api
+
+help:
+	@echo "Available commands:"
+	@echo "  make install   Install uv and project dependencies"
+	@echo "  make test      Run unit tests"
+	@echo "  make check     Run tests, lint and formatting checks"
+	@echo "  make format    Format and lint code with Ruff"
+	@echo "  make clean     Remove temporary files and caches"
+	@echo "  make api       Open the local service at http://127.0.0.1:8000"
+	@echo "  make help      Show this help message"
+	@echo ""
+	@echo "Usage:"
+	@echo "  uv run spruce web"
+	@echo "  uv run spruce image.jpg"
+	@echo "  uv run spruce image.jpg --strength 0.75"
+	@echo "  uv run spruce image.jpg --model seedvr2"
+	@echo "  uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram"
+
+install:
+	@if ! test -x "$(UV)"; then \
+		if command -v brew >/dev/null 2>&1; then \
+			brew install uv; \
+		else \
+			curl -LsSf https://astral.sh/uv/install.sh | sh; \
+		fi; \
+	fi
+	@UV_BIN="$(UV)"; \
+	if ! test -x "$$UV_BIN"; then \
+		UV_BIN=/opt/homebrew/bin/uv; \
+	fi; \
+	"$$UV_BIN" sync --locked --reinstall-package opencv-python
+	@# iCloud can mark .pth files hidden. Python then skips editable installs.
+	@if test "$$(uname)" = Darwin && test -n "$(findstring com~apple~CloudDocs,$(CURDIR))"; then \
+		site="$$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
+		if test -f "$$site/_editable_impl_photospruce.pth" && ! test -e "$$site/photospruce"; then \
+			ln -s "$(CURDIR)/photospruce" "$$site/photospruce"; \
+		fi; \
+	fi
+	@.venv/bin/spruce --help >/dev/null
+
+test:
+	"$(UV)" run --locked python -m unittest discover -s tests -v
+
+check: test
+	"$(UV)" run --locked ruff check .
+	"$(UV)" run --locked ruff format --check .
+
+format:
+	"$(UV)" run ruff check --fix .
+	"$(UV)" run ruff format .
+
+clean:
+	rm -rf .pytest_cache .ruff_cache .mypy_cache
+	rm -rf build dist .coverage htmlcov
+	find photospruce tests -type d -name __pycache__ -prune -exec rm -rf {} +
+	find photospruce tests -type f -name '*.pyc' -delete
+
+api:
+	"$(UV)" run --locked python -m photospruce.server

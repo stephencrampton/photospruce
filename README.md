@@ -1,0 +1,209 @@
+<img src="photospruce/logo.svg" width="92" alt="">
+
+# PhotoSpruce
+
+**Better photos. Right on your Mac.**
+
+Enhance JPEG, PNG, HEIC and HEIF photographs on your Mac. Use the command line
+for batches or the local browser viewer to compare results. The CLI leaves
+originals untouched and refuses to replace an existing output.
+
+## Install and verify
+
+```sh
+make install
+make check
+```
+
+The installer uses uv and Python 3.12. It installs uv if missing, syncs
+`uv.lock`, and checks the console command. On iCloud Drive, macOS can hide the
+editable installation's Python path file. The installer links the package into
+the project's virtual environment there. Re-run `make install` if you recreate
+the environment. OpenCV 4 is shared with MLX-Gen.
+
+The default is **SeedVR2 3B 4-bit at 35% strength** with seed 42 on Apple
+Silicon. Get the weights once before running AI enhancement. Allow several GB
+for the download.
+
+```sh
+uv run mlxgen download --model AbstractFramework/seedvr2-3b-4bit
+```
+
+For an offline first run without weights, use `--preset natural`. The five
+conventional presets use NumPy, Pillow and OpenCV and work without MLX.
+
+## Compare four models
+
+On a fresh install, download the additional SeedVR2 weights once. These two
+downloads together take about 10 GB. SCUNet retrieves its 69 MiB checkpoint
+on first use and verifies its SHA-256 digest before loading.
+
+```sh
+uv run mlxgen download --model AbstractFramework/seedvr2-3b-8bit
+uv run mlxgen download --model AbstractFramework/seedvr2-7b-4bit
+uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram --stats
+```
+
+| `--model` | What to inspect |
+| --- | --- |
+| `seedvr2-3b-4bit` | Current default, also called `seedvr2`. Use as the baseline. |
+| `seedvr2-3b-8bit` | Same model with higher weight precision. Check fine textures. |
+| `seedvr2-7b-4bit` | Larger restoration network. Check edges, lettering and facial details. |
+| `scunet` | Real-photo PSNR denoiser. Check grain and whether subtle textures survive. |
+
+All four models receive the same oriented pixels, resolution and final blend.
+Strength 1 makes the differences easiest to spot. Omit it for the standard
+35% blend. The command writes `image_preview_models_comparison.png` with the
+original, four results, elapsed times and aligned 1:1 centre crops. It also
+saves four individual PNGs such as `image_preview_scunet_enhanced.png`.
+Use `--output-dir` to compare another setting without filename conflicts.
+`--output` names the sheet and its stem determines the individual names.
+For full resolution omit `--preview`. Start small on a 16 GB Mac.
+
+Models run sequentially in separate processes. Times include startup, model
+loading and processing. If one fails, its column is marked unavailable, other
+results are kept, and the CLI returns a nonzero exit code. Use `--compare`
+or `--strengths` separately for single-model blend comparisons.
+
+To apply your choice to a single image or directory, use commands like these.
+
+```sh
+uv run spruce image.jpg --model seedvr2-3b-8bit --strength 0.5 --output restored.png
+uv run spruce ./photos --batch --model scunet --strength 1 --output-dir ./denoised
+```
+
+[SCUNet](https://github.com/cszn/SCUNet) uses the authors' real-colour PSNR
+weights in `~/.cache/photospruce/` with Spandrel and PyTorch. It uses Metal
+when available or CPU otherwise. PhotoSpruce also reuses weights from the
+previous `~/.cache/photo-enhancer/` directory. Large images are processed in overlapping
+tiles with 64 pixels of context. SeedVR2 uses the [MLX-Gen packages](https://github.com/lpalbou/mlx-gen/blob/main/docs/upscaling.md).
+
+## Try a photo
+
+```sh
+uv run spruce image.jpg --preset natural --preview 1280 --compare
+uv run spruce image.jpg --preset restore --output restored.png
+uv run spruce image.jpg --preset hybrid --strength 0.35 --strengths 0.15 0.35 0.6 --low-ram
+```
+
+The first command produces `image_preview.jpg` and a comparison sheet named
+`image_preview_comparison.jpg`. The second saves a full-resolution PNG. The
+third saves `image_enhanced.jpg` and compares three strengths using one model
+pass. Use a new output name for another run.
+
+| Preset | Processing |
+| --- | --- |
+| `natural` | Estimate noise and brightness, then adjust shadows, local contrast and edge detail. |
+| `restore` | Increase contrast and correct mild colour casts using near-neutral midtones. |
+| `portrait` | Use gentler sharpening and reduce adjustment around detected faces. |
+| `landscape` | Emphasise edge detail and local contrast. |
+| `low-light` | Prioritise luminance noise reduction and shadow lift. |
+| `ai` | Blend the original with SeedVR2 restoration. |
+| `hybrid` | Run restore first, then blend AI detail near edges while masking detected faces. |
+
+`--model faithful` is an alias for `--preset natural`. The `ai` and `hybrid`
+presets use SeedVR2 3B 4-bit. Choose a model, a preset or `--compare-models`.
+
+**AI can invent details and change faces.** Frontal face detection can miss
+people, especially in profiles, group shots or damaged scans. Check important
+details at full resolution before processing a collection. For archival work,
+start with a conventional preset.
+
+## Command-line options
+
+- `--strength` controls the final blend for every preset from 0 to 1. At zero,
+  inference is skipped unless a comparison needs it. JPEG is still re-encoded.
+- `--preview 1280` limits the longest edge before processing. Without it the
+  output keeps the oriented input dimensions.
+- `--compare` adds a side-by-side JPEG with matching centre crops at 1:1.
+  `--strengths` accepts up to six values for the sheet. The main output uses
+  `--strength`. Put the input path before the list of strengths.
+- `--output` selects a JPEG or PNG path for one photo. `--output-dir` creates
+  a destination folder and preserves the generated names.
+- `--dry-run` reports dimensions, estimated brightness and noise, preset,
+  strength and planned destination without writing files or starting MLX.
+- `--stats` reports elapsed time and peak resident memory for the CLI and
+  largest child process on macOS and Linux. These peaks exclude some GPU
+  allocations and may occur at different times.
+- `--low-ram` reduces the SCUNet tile width from 768 to 384 pixels or
+  activates MLX low-memory mode with a 2 GB cache limit. Total
+  memory use can be much higher. VAE tiling is always enabled. Start with a
+  small preview on a 16 GB machine.
+- `--timeout 600` sets the maximum seconds per model invocation, including a
+  whole group in batch mode. A lock prevents concurrent model runs across
+  this user's local CLI and viewer sharing the same temporary directory.
+
+## Batch processing
+
+```sh
+uv run spruce ./photos --batch --preset restore --dry-run
+uv run spruce ./photos --batch --preset restore --output-dir ./restored --stats
+```
+
+Batch mode scans the top level only and skips names ending in `_enhanced`,
+`_preview` or `_comparison`. Single-model batches load the model once per group
+of up to four photos. Comparison batches process one photo at a time.
+Intermediates use a temporary folder. Errors are reported per file
+and processing continues. A nonzero exit status means at least one failure,
+including existing destinations. If MLX stops partway through a group,
+completed images are kept. Retry missing results individually.
+
+## Local viewer and API
+
+```sh
+uv run spruce web
+```
+
+You can also use `make api`. The original `enhance` and `enhance-web` commands remain available.
+
+Open [the local viewer](http://127.0.0.1:8000) on this Mac. Choose a photo,
+preset and strength, select **Enhance photo**, then drag the divider to compare.
+Or choose **Compare all 4**, then **Compare models**. Pick any two results
+with the left and right menus, or select Original on the left. Switch pairs
+without rerunning inference. Download the right-hand image or the full sheet.
+The viewer starts at a 1280 px preview. Select full resolution and run again
+for a full-size PNG. Use Control-C in the terminal to stop the service.
+
+The service binds to loopback and processes one job at a time. It accepts
+up to 32 MiB and 24 million pixels per input, with four waiting jobs and 16
+total jobs. Temporary uploads and results are removed about ten minutes after
+completion or on normal shutdown. Keep this unauthenticated service local.
+
+```sh
+curl -H 'Content-Type: application/octet-stream' --data-binary @image.jpg \
+  'http://127.0.0.1:8000/jobs?extension=jpg&preset=natural&strength=0.35&preview=1280'
+```
+
+Poll `GET /jobs/{id}` using the returned ID. Once the status is `done`, read
+`GET /jobs/{id}/before` and `GET /jobs/{id}/after` for the oriented PNGs. The
+other states are `queued`, `processing` and `failed`. A failed job has an
+`error` field.
+
+Add `compare_models=true` to the upload query for a model comparison.
+Progress includes the active model. Completed jobs return `models`, `seconds`
+and per-model `errors`. Request `/jobs/{id}/sheet` or `/jobs/{id}/{model}`
+using a returned model key. The original is still available at `/before`.
+
+## Files and privacy
+
+The CLI defaults to the source format for JPEG and PNG, and JPEG for HEIC
+and HEIF. Choose PNG to retain transparency. The pipeline processes 8-bit
+RGB, normalises EXIF orientation and copies readable EXIF and eligible RGB
+ICC profiles. It does not preserve all XMP, IPTC, HDR or multi-image data.
+EXIF can include GPS coordinates. Check metadata before sharing.
+
+Processing is local. Model downloads need the internet. Files saved in iCloud
+Drive may sync through macOS. The repository ignores supported photo formats
+and the `photos/` directory. Review `git status` before committing.
+
+## Development
+
+`photospruce.enhancement.enhance_image` accepts an oriented Pillow image and
+returns RGB pixels. `enhance_file` handles orientation, alpha, metadata and
+file creation. Both use the same model and strength defaults as the CLI.
+
+`make check` runs offline unit tests, Ruff linting and formatting checks.
+`make format` applies fixes. `make clean` removes build and test caches.
+The suite uses synthetic inputs and mocked inference. For a real model
+check, use a small preview with `--stats --compare`. Review real scans,
+portraits and well-exposed originals separately before changing defaults.
