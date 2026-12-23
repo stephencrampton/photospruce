@@ -32,6 +32,10 @@ def gpu_lock():
         yield
 
 
+def mlxgen_path() -> str | None:
+    return shutil.which("mlxgen", path=str(Path(sys.executable).parent)) or shutil.which("mlxgen")
+
+
 def run_model(
     source: Path, output: Path, *, low_ram: bool, timeout: int, model: str = DEFAULT_SEEDVR
 ) -> None:
@@ -42,12 +46,10 @@ def run_model(
         if low_ram:
             command.append("--low-ram")
     else:
-        executable = shutil.which("mlxgen", path=str(Path(sys.executable).parent)) or shutil.which(
-            "mlxgen"
-        )
+        executable = mlxgen_path()
         if not executable:
             raise RuntimeError(
-                "mlxgen unavailable. Install on Apple Silicon or use --model scunet."
+                "SeedVR2 requires uv sync --extra seedvr2 on Apple Silicon. Alternatively, use SCUNet."
             )
         command = [
             executable,

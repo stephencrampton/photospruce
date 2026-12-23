@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageFilter
 
 from .faithful import PRESETS, face_mask, faithful
-from .inference import DEFAULT_SEEDVR, DEFAULT_TIMEOUT, MODEL_LABELS, restore, seedvr2
+from .inference import DEFAULT_SEEDVR, DEFAULT_TIMEOUT, MODEL_LABELS, mlxgen_path, restore, seedvr2
 from .photos import (
     check_output,
     comparison,
@@ -15,7 +15,7 @@ from .photos import (
     save_photo,
 )
 
-DEFAULT_MODEL = "seedvr2"
+DEFAULT_MODEL = "seedvr2" if mlxgen_path() else "faithful"
 DEFAULT_STRENGTH = 0.35
 MODELS = ("seedvr2", "faithful", "hybrid", *MODEL_LABELS)
 ALIASES = {"faithful": "natural", "seedvr2": "ai"}

@@ -115,6 +115,13 @@ PhotoSpruce <small>Local processing</small>
 <script>
 const $=id=>document.getElementById(id);
 const hints={natural:'Gently balance light and fine detail.',restore:'Lift faded contrast and reduce mild colour casts.',portrait:'Soften adjustments around detected faces.',landscape:'Add local contrast and sharpen edges.','low-light':'Reduce noise and brighten shadows.',ai:'AI can change details, including faces. Check the result before saving.',hybrid:'Adjust colour first, then apply AI near edges. Face detection can miss people.'};
+if ('{{default_model}}' === 'faithful') {
+  $('preset').value='natural';
+  $('multi').hidden=true;
+  for (const option of [...$('preset').options]) {
+    if (option.value.startsWith('seedvr2') || option.value==='hybrid') option.remove();
+  }
+}
 let file,localURL,busy=false,comparing=false,resultPath;
 hints.scunet='Reduce noise with SCUNet’s real-photo PSNR model.';
 function mode(compare){

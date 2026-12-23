@@ -3,10 +3,11 @@ name = "photospruce"
 version = "0.1.0"
 description = "Local photo enhancement on Apple Silicon"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "Pillow>=10.4",
-    "mlx-gen==0.41.1 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     "numpy>=2.4.6",
     "opencv-python>=4.10,<5",
     "pillow-heif>=1.0",
@@ -14,6 +15,11 @@ dependencies = [
     "uvicorn>=0.34",
     "spandrel>=0.4.1,<0.5",
     "torch>=2.6",
+]
+
+[project.optional-dependencies]
+seedvr2 = [
+    "mlx-gen==0.41.1 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 
 [project.scripts]

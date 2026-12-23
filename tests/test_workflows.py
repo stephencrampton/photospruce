@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageCms
 
 from photospruce.cli import main
-from photospruce.enhancement import enhance_file, enhance_image, enhanced_path
+from photospruce.enhancement import DEFAULT_MODEL, enhance_file, enhance_image, enhanced_path
 from photospruce.inference import gpu_lock, seedvr2
 from photospruce.photos import comparison_path
 
@@ -39,14 +39,17 @@ class WorkflowTests(unittest.TestCase):
     def test_defaults_agree(self, ai):
         ai.return_value = Image.new("RGB", self.image.size, (200,) * 3)
         api = enhance_image(self.image)
-        self.assertEqual(api.getpixel((0, 0)), (70,) * 3)
+        if DEFAULT_MODEL == "seedvr2":
+            self.assertEqual(api.getpixel((0, 0)), (70,) * 3)
+        else:
+            self.assertEqual(api.tobytes(), enhance_image(self.image, model="natural").tobytes())
         file = enhance_file(self.source)
         custom = self.root / "custom.png"
         self.assertEqual(self.cli(self.source, "-o", custom)[0], 0)
         for path in (file, custom):
             with Image.open(path) as saved:
                 self.assertEqual(saved.tobytes(), api.tobytes())
-        self.assertEqual(ai.call_count, 3)
+        self.assertEqual(ai.call_count, 3 if DEFAULT_MODEL == "seedvr2" else 0)
 
     def test_orientation_and_icc(self):
         icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
@@ -69,7 +72,7 @@ class WorkflowTests(unittest.TestCase):
     @patch("photospruce.enhancement.seedvr2")
     def test_preview_multiple_strengths_one_inference(self, ai):
         ai.side_effect = lambda image, **kw: image
-        result = enhance_file(self.source, preview=80, strengths=(0, 0.25, 0.6, 1))
+        result = enhance_file(self.source, model="seedvr2", preview=80, strengths=(0, 0.25, 0.6, 1))
         ai.assert_called_once()
         with Image.open(result) as photo:
             self.assertEqual(photo.size, (80, 48))
@@ -100,7 +103,7 @@ class WorkflowTests(unittest.TestCase):
             os.utime(self.source, (1000000000, 1000000000))
 
         model.side_effect = change_input
-        code, report = self.cli(self.root, "--batch")
+        code, report = self.cli(self.root, "--model", "seedvr2", "--batch")
         self.assertEqual(code, 1)
         self.assertIn("Input changed", report)
         self.assertFalse(enhanced_path(self.source).exists())
@@ -130,7 +133,7 @@ class WorkflowTests(unittest.TestCase):
         self.image.save(self.root / "second.jpg")
         self.image.save(self.root / "old_enhanced.png")
         dest = self.root / "output"
-        code, report = self.cli(self.root, "--batch", "--output-dir", dest)
+        code, report = self.cli(self.root, "--model", "seedvr2", "--batch", "--output-dir", dest)
         self.assertEqual(code, 1)
         self.assertIn("bad.png", report)
         self.assertEqual(
@@ -161,7 +164,7 @@ class WorkflowTests(unittest.TestCase):
         ]:
             run.side_effect = reason
             with self.assertRaises(RuntimeError):
-                enhance_file(self.source, low_ram=True, timeout=1)
+                enhance_file(self.source, model="seedvr2", low_ram=True, timeout=1)
             self.assertIn("--low-ram", run.call_args.args[0])
             self.assertFalse(enhanced_path(self.source).exists())
 

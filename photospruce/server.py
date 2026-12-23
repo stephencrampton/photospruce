@@ -11,7 +11,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .comparison import Results, compare_models
@@ -121,7 +121,8 @@ async def local_only(request: Request, call_next):
 
 @app.get("/")
 async def viewer():
-    return FileResponse(Path(__file__).with_name("viewer.html"))
+    page = Path(__file__).with_name("viewer.html").read_text(encoding="utf-8")
+    return HTMLResponse(page.replace("{{default_model}}", DEFAULT_MODEL))
 
 
 @app.get("/logo.svg")

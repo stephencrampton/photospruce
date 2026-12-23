@@ -2,6 +2,8 @@
 
 # PhotoSpruce
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-12654f.svg)](LICENSE)
+
 **Better photos. Right on your Mac.**
 
 Enhance JPEG, PNG, HEIC and HEIF photographs on your Mac. Use the command line
@@ -21,11 +23,18 @@ editable installation's Python path file. The installer links the package into
 the project's virtual environment there. Re-run `make install` if you recreate
 the environment. OpenCV 4 is shared with MLX-Gen.
 
-The default is **SeedVR2 3B 4-bit at 35% strength** with seed 42 on Apple
-Silicon. Get the weights once before running AI enhancement. Allow several GB
-for the download.
+The base install includes the conventional presets and SCUNet. Without
+MLX-Gen, the default is Natural at 35% strength.
+
+## Optional SeedVR2 support
+
+On Apple Silicon, installing MLX-Gen enables Hybrid, all four comparison
+models and the SeedVR2 3B 4-bit default at 35% strength with seed 42.
+Allow several GB for the model download. To return to the base install,
+run `uv sync --locked` and restart the viewer.
 
 ```sh
+uv sync --locked --extra seedvr2
 uv run mlxgen download --model AbstractFramework/seedvr2-3b-4bit
 ```
 
@@ -34,7 +43,7 @@ conventional presets use NumPy, Pillow and OpenCV and work without MLX.
 
 ## Compare four models
 
-On a fresh install, download the additional SeedVR2 weights once. These two
+After enabling SeedVR2, download the additional SeedVR2 weights once. These two
 downloads together take about 10 GB. SCUNet retrieves its 69 MiB checkpoint
 on first use and verifies its SHA-256 digest before loading.
 
@@ -207,3 +216,20 @@ file creation. Both use the same model and strength defaults as the CLI.
 The suite uses synthetic inputs and mocked inference. For a real model
 check, use a small preview with `--stats --compare`. Review real scans,
 portraits and well-exposed originals separately before changing defaults.
+
+## Dependency security
+
+- The optional SeedVR2 extra requires MLX-Gen 0.41.1, whose Hugging Face Hub
+  constraint prevents upgrading Transformers to 5.25.0. Avoid running
+  [Transformers serve](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6)
+  in this environment. PhotoSpruce runs only the MLX-Gen upscale command.
+- [Pillow ImageMath](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+  has an outstanding advisory affecting 13.0.0. PhotoSpruce avoids ImageMath
+  and restricts user uploads to JPEG, PNG and HEIF decoders.
+
+## License
+
+PhotoSpruce's source code and documentation are available under the
+[MIT License](LICENSE). The PhotoSpruce name and logo are reserved and
+excluded from this grant. Third-party packages and separately downloaded
+model weights remain subject to their respective licenses.

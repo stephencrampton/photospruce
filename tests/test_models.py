@@ -92,6 +92,7 @@ class ModelTests(unittest.TestCase):
                 self.assertIn("photospruce.scunet", cmd)
                 self.assertNotIn("mlxgen", cmd)
             else:
+                self.assertEqual(cmd[:2], ["/mock/mlxgen", "upscale"])
                 self.assertEqual(cmd[cmd.index("--model") + 1], "AbstractFramework/" + key)
                 self.assertEqual(cmd[cmd.index("--seed") + 1], "42")
                 self.assertIn("1x", cmd)

@@ -3,12 +3,19 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from photospruce.enhancement import enhance_file, enhance_image, enhanced_path, seedvr2
 
 
 class EnhancementTests(unittest.TestCase):
+    def test_reject_tiff_disguised_as_png(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "photo.png"
+            Image.new("I", (8, 8)).save(source, format="TIFF")
+            with self.assertRaises(UnidentifiedImageError):
+                enhance_file(source, model="faithful")
+
     def test_output_name(self):
         self.assertEqual(enhanced_path(Path("a/my photo.JPG")), Path("a/my photo_enhanced.JPG"))
 

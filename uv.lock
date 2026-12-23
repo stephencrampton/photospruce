@@ -863,7 +863,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
-    { name = "mlx-gen", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python" },
@@ -872,6 +871,11 @@ dependencies = [
     { name = "spandrel" },
     { name = "torch" },
     { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+seedvr2 = [
+    { name = "mlx-gen", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
 
 [package.dev-dependencies]
@@ -883,7 +887,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "mlx-gen", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = "==0.41.1" },
+    { name = "mlx-gen", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'seedvr2'", specifier = "==0.41.1" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "opencv-python", specifier = ">=4.10,<5" },
     { name = "pillow", specifier = ">=10.4" },
@@ -892,6 +896,7 @@ requires-dist = [
     { name = "torch", specifier = ">=2.6" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
+provides-extras = ["seedvr2"]
 
 [package.metadata.requires-dev]
 dev = [
