@@ -7,6 +7,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from filelock import FileLock, Timeout
 from PIL import Image
 
 DEFAULT_TIMEOUT = 600
@@ -21,15 +22,16 @@ MODEL_LABELS = {
 
 @contextmanager
 def gpu_lock():
-    import fcntl
-
     path = Path(tempfile.gettempdir()) / "photo-enhancer-mlx.lock"
-    with path.open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError("Another enhancement is using the GPU. Try again later.") from exc
+    lock = FileLock(str(path))
+    try:
+        lock.acquire(timeout=0)
+    except Timeout as exc:
+        raise RuntimeError("Another enhancement is using the GPU. Try again later.") from exc
+    try:
         yield
+    finally:
+        lock.release()
 
 
 def mlxgen_path() -> str | None:

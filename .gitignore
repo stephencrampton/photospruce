@@ -23,3 +23,11 @@ photos/
 
 # The only raster artwork tracked in this project.
 !/branding/photospruce.png
+
+# Private collection state and comparison galleries
+.photospruce/
+PhotoSpruce-review-*.html
+
+# Local run reports can contain private photos and identifying details.
+/docs/runs/
+!/docs/benchmarks/fixtures/*.png

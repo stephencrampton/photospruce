@@ -26,6 +26,166 @@ the environment. OpenCV 4 is shared with MLX-Gen.
 The base install includes the conventional presets and SCUNet. Without
 MLX-Gen, the default is Natural at 35% strength.
 
+## Automatic collections
+
+Start with a small folder of ordinary image files. For Apple Photos, export
+the originals to a folder first. No photo is sent to a server. A dry run
+counts inputs without creating files, decoding images or starting a model.
+
+```sh
+uv run spruce collection "./Family Photos" --dry-run
+uv run spruce collection "./Family Photos" --background
+uv run spruce collection "./Family Photos" --action status
+```
+
+The default destination is a sibling called `Family Photos - Enhanced`.
+Use `-o PATH` to choose another destination and repeat that option on every
+command for the job. Use separate, trusted, local source and destination
+trees. Keep the destination off synced drives if the photos must stay local.
+Relative paths are mirrored. Unchanged originals are copied byte-for-byte.
+Edited HEIC/HEIF images gain a `.jpg` suffix. Edited JPEG and PNG files use
+the existing metadata and alpha handling described below.
+
+The scanner skips links, hidden names, common app and photo library bundles,
+PhotoSpruce output trees and generated filename suffixes. The worker checks
+disk space, estimated available RAM and an 80 MP ceiling before expensive
+processing. Unreadable or oversized images are reported as failures. Other
+files continue. Existing outputs are never replaced. If a source or result
+changes, select a fresh destination for the new version.
+
+### Control and recovery
+
+Without `--background`, progress appears in the terminal as JSON Lines.
+Both modes request reduced priority and limit OpenCV to at most four threads.
+Use `--foreground` to opt into normal priority and all available OpenCV threads.
+Detached runs print a PID and log path. Commands take effect at photo boundaries.
+
+```sh
+uv run spruce collection "./Family Photos" --action pause
+uv run spruce collection "./Family Photos" --action resume
+uv run spruce collection "./Family Photos" --action cancel
+uv run spruce collection "./Family Photos" --action report > report.jsonl
+uv run spruce collection "./Family Photos" --action review
+```
+
+Resume wakes a paused worker. After cancellation, a crash or reboot, repeat the
+original run command. SQLite stores pending work and the latest per-file state
+in the destination's private `.photospruce` directory. Each run rescans for new
+files, retries failures and skips completed files by relative path, size,
+modification time and pipeline revision. These checks are not content hashes.
+A file published just before an interruption may require manual inspection
+if its completion record was never committed. Keep the queue, logs and review
+images private. They contain paths and may contain photo content.
+
+### Automatic selection and review
+
+A 384 px overview measures exposure, contrast, colour and clipping. On larger
+images two native-resolution crops also measure texture and noise. The
+selector tries appropriate conventional presets, a bounded contrast curve, tone-dependent colour balance,
+and the original. With cached SCUNet weights, sufficient RAM and a compatible
+Metal or CUDA GPU, noisy photos can also use a reusable isolated SCUNet worker.
+The collection command downloads no weights and excludes generative SeedVR2.
+To populate the SCUNet cache intentionally, run a single photo with
+`uv run spruce image.jpg --model scunet --preview 640` first.
+
+The original scores zero. Positive gain rewards correction of exposure,
+contrast, noise and colour deficits, penalising clipping, detail loss and
+large pixel shifts. Each photo is scored individually. The selected full-size render is
+sampled again before encoding. Gains below 0.5 or more than 1.5 percentage
+points of additional channel clipping cause an automatic fallback to the
+original. For strong consistent tints, `balance` estimates separate CIELAB
+offsets in shadows, midtones and highlights. The correction tapers toward
+black and white. The detector avoids correcting warm paper as a yellow cast
+and rejects conflicting colour directions. In dark images `balance-light`
+also tests lifting shadows after colour correction.
+
+The 0–100 `confidence_score` is a decision heuristic, not a probability of
+quality. It combines preview agreement with the full render and separation
+between visually distinct candidates. Near ties (less than 0.6 apart) flag
+review only if mean absolute RGB difference reaches 4 levels, or 8% of pixels
+differ by at least 14 levels in one channel. Model errors, weak full-size
+gain, increased clipping, strong unresolved tints and preview disagreement
+can independently trigger review. Manual decisions have no numerical score.
+Use a fresh destination when switching pipeline revisions to preserve earlier
+results.
+
+Open the HTML path printed by `--action review` to see labelled preview sheets.
+Use a relative path and one of the displayed methods to save a separate
+chosen version and resolve that item. The automatic output is retained.
+
+```sh
+uv run spruce collection "./Family Photos" --choose "1998/scan.png" natural
+```
+
+### Shoot-aware selection
+
+Collection processing keeps up to 64 representative profiles in memory for
+one run. The first two similar photos must independently agree on a clear
+winner before PhotoSpruce tries just that edit against the original. Camera
+make/model and EXIF DateTimeOriginal within 30 minutes support a match.
+Camera-timed matches require the same resolution (allowing rotation), file type and eligible methods.
+Every match also checks exposure, contrast, noise, cast, edges, clipping and
+RGB histograms against the first representative, so a series cannot gradually
+drift away from it.
+
+File modification dates and export timestamps are ignored. Missing or
+implausible capture data and recognised scanner or editor tags trigger a
+visual-only path requiring three independent wins for an edit. Scan dimensions may
+differ by a factor of 1.18 per side and aspect ratios by roughly 8%.
+File type, portrait detection, colour balance eligibility and denoiser
+eligibility must agree. Channel distributions, tint and texture constrain
+matching. A previous winner must still be eligible on this photo. These groups
+stay separate from camera-timed ones. Unrecognised editors and incorrect
+camera clocks can still mislead the heuristic.
+
+Automatic selection checks each photo before looking for a group. If exposure,
+contrast, noise and cast have no potential gain under the scoring formula and
+there is no colour balance candidate, PhotoSpruce keeps the original immediately.
+These decisions set `individual_skip`, count skipped trials in `grouping.saved_trials`
+and do not train groups. Independent comparisons and manual choices bypass this
+check. As with grouped originals, no alternative is available for review.
+
+When two similar photos independently favour the original without a review
+flag, a later match with the same eligible methods can skip all edit previews.
+This requires a fresh check of the current photo. Even eliminating all exposure,
+contrast, noise and cast deficits without penalties must score below 0.5.
+Colour balance candidates always require evaluation. Skipped comparisons have
+no measured margin, alternative difference or numeric confidence. They cannot
+detect close alternatives that might otherwise trigger a review.
+
+A weak or unexpected preview score restores the remaining comparisons.
+After eight shortcuts the group gets another full comparison. A failed
+quality check retires the recommendation. Manual review choices do not
+train other photos. Only a method is reused. Pixels and adaptive settings
+are computed afresh. Camera names and dates stay out of grouping reports,
+although output photos can retain EXIF.
+
+The per-image `grouping` report records the evidence, prior confirmations,
+shortcut and saved trials. With an edit shortcut the score margin compares the
+edit with the original only. Use `--independent` with a **fresh destination**
+to compare every eligible option. Existing completed files are still skipped.
+Run `uv run python tests/benchmark_shoots.py` to compare timings, trial counts
+and output bytes on 24 synthetic images including a lighting change.
+
+### Measurements
+
+The report includes preview scores, before/after features, full-render gain,
+the selected method, review reasons, timings, hardware and available memory.
+`wall_s` is elapsed seconds. `cpu_s` estimates process-tree CPU seconds and
+`cpu_cores` is the average number of busy cores. `peak_rss_mb` samples summed
+resident memory every 150 ms and at boundaries. It can miss brief peaks or
+count shared pages twice. GPU calls record elapsed time and either CUDA peak
+allocated memory or Metal driver allocation after inference. Memory uses MiB.
+GPU time includes transfer and worker startup. Do not add Metal and RSS figures
+as they can overlap. Run totals sum per-photo CPU and include scanning and
+pauses in wall time.
+
+Run `uv run python tests/benchmark_collection.py` for a reproducible synthetic
+benchmark. It compares rendered outputs against a known clean gradient using
+PSNR in dB, checks exact preservation and verifies the second run skips outputs.
+Higher PSNR indicates lower pixel error on this fixture. Real collections need
+visual review, particularly portraits, artistic lighting and fine textures.
+
 ## Optional SeedVR2 support
 
 On Apple Silicon, installing MLX-Gen enables Hybrid, all four comparison

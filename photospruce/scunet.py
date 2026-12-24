@@ -12,14 +12,19 @@ URL = f"https://github.com/cszn/KAIR/releases/download/v1.0/{FILENAME}"
 DIGEST = "fa78899ba2caec9d235a900e91d96c689da71c42029230c2028b00f09f809c2e"
 
 
-def weights() -> Path:
-    from torch.hub import download_url_to_file
-
+def checkpoint_path() -> Path:
     cache = Path.home() / ".cache"
     path = cache / "photospruce" / FILENAME
     previous = cache / "photo-enhancer" / FILENAME
     if not path.exists() and previous.is_file():
         path = previous
+    return path
+
+
+def weights() -> Path:
+    from torch.hub import download_url_to_file
+
+    path = checkpoint_path()
     if not path.exists():
         path.parent.mkdir(exist_ok=True, parents=True)
         download_url_to_file(URL, str(path), hash_prefix=DIGEST)
@@ -50,6 +55,14 @@ def denoise(image: Image.Image, model, device: str, tile: int) -> Image.Image:
     return output
 
 
+def accelerator():
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
@@ -60,7 +73,7 @@ def main():
     import torch
     from spandrel.architectures.SCUNet import SCUNetArch
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    device = accelerator()
     state = torch.load(weights(), map_location="cpu", weights_only=True)
     model = SCUNetArch().load(state).eval().to(device)
     inputs = sorted(args.source.glob("*.png")) if args.source.is_dir() else [args.source]

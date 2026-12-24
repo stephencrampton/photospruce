@@ -33,7 +33,7 @@ ERRORS = (OSError, ValueError, RuntimeError, Image.DecompressionBombError, Synta
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(
         description="Enhance photos locally with PhotoSpruce.",
-        epilog="Run 'spruce web' to start the local viewer.",
+        epilog="Run 'spruce web' to start the local viewer or 'spruce collection --help' for folders.",
     )
     cli.add_argument("image", type=Path, help="JPEG, PNG, HEIC, HEIF or batch directory")
     choice = cli.add_mutually_exclusive_group()
@@ -230,6 +230,10 @@ def run(args) -> int:
 def main(argv=None) -> int:
     if argv is None:
         argv = sys.argv[1:]
+    if argv[:1] == ["collection"]:
+        from .collection import main as collection
+
+        return collection(argv[1:])
     if argv == ["web"]:
         from .server import main as serve
 

@@ -16,6 +16,8 @@ help:
 	@echo ""
 	@echo "Usage:"
 	@echo "  uv run spruce web"
+	@echo "  uv run spruce collection ./photos --dry-run"
+	@echo "  uv run spruce collection ./photos --background"
 	@echo "  uv run spruce image.jpg"
 	@echo "  uv run spruce image.jpg --strength 0.75"
 	@echo "  uv run spruce image.jpg --model seedvr2"
