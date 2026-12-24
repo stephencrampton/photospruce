@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from . import colour, shoots
 from .enhancement import enhance_image
 from .faithful import analyze, face_mask
+from .telemetry import stage
 
 STRENGTH = 0.65
 
@@ -133,10 +134,12 @@ def sheet(previews, scores):
 def select(image, worker, cohort, forced=None, kind=None):
     allow_model = worker is not None
     start = time.perf_counter()
-    parts = samples(image)
-    before = features(parts)
+    with stage("features"):
+        parts = samples(image)
+        before = features(parts)
     noisy = before.noise >= 5
-    portrait = bool(face_mask(parts[0]).getbbox()) if min(parts[0].size) >= 64 else False
+    with stage("faces"):
+        portrait = bool(face_mask(parts[0]).getbbox()) if min(parts[0].size) >= 64 else False
     # Use the same bounded luminance range for all crops and the final render.
     # A shared RGB curve avoids neutralising intentionally warm or cool scenes.
     factor = min(1.5, 180 / max(1, before.spread))
@@ -156,7 +159,8 @@ def select(image, worker, cohort, forced=None, kind=None):
         methods.append("landscape")
     if allow_model and noisy and min(image.size) >= 64:
         methods.append("scunet")
-    balance = colour.estimate(parts[0])
+    with stage("colour"):
+        balance = colour.estimate(parts[0])
     if balance:
         methods.append("balance")
         if before.light < 85:
@@ -165,9 +169,10 @@ def select(image, worker, cohort, forced=None, kind=None):
     # A zero ceiling rules out even a positive preview. Keep independent
     # and manual runs exhaustive, and never train groups on an inference.
     individual = cohort is not None and not forced and balance is None and gain_ceiling(before) == 0
-    if cohort is not None and not forced and not individual:
-        sample = shoots.profile(image, parts[0], before, methods, kind or image.format)
-        group, evidence = shoots.match(cohort, sample)
+    with stage("grouping"):
+        if cohort is not None and not forced and not individual:
+            sample = shoots.profile(image, parts[0], before, methods, kind or image.format)
+            group, evidence = shoots.match(cohort, sample)
     prior = group.method if group else None
     confirmations = group.confirmations if group else 0
     needed = 2 if evidence == "capture+visual" else 3
@@ -200,6 +205,10 @@ def select(image, worker, cohort, forced=None, kind=None):
         return balanced
 
     def evaluate(method):
+        with stage("candidate." + method):
+            trial_method(method)
+
+    def trial_method(method):
         try:
             if method in ("balance", "balance-light"):
                 trial = [corrected(p, method) for p in parts]
@@ -255,26 +264,28 @@ def select(image, worker, cohort, forced=None, kind=None):
         individual_skip=individual,
         proposed=choice,
     )
-    try:
-        # For small inputs the proxy already contains every original pixel.
-        if len(parts) == 1:
-            target = previews[choice]
-        elif choice in ("balance", "balance-light"):
-            target = corrected(image, choice)
-        else:
+    with stage("render"):
+        try:
+            # For small inputs the proxy already contains every original pixel.
+            if len(parts) == 1:
+                target = previews[choice]
+            elif choice in ("balance", "balance-light"):
+                target = corrected(image, choice)
+            else:
+                target = render(image, choice, worker, levels)
+        except (RuntimeError, OSError) as exc:
+            if forced or choice != "scunet":
+                raise
+            errors[choice] = str(exc)
+            choice = "original"
             target = render(image, choice, worker, levels)
-    except (RuntimeError, OSError) as exc:
-        if forced or choice != "scunet":
-            raise
-        errors[choice] = str(exc)
-        choice = "original"
-        target = render(image, choice, worker, levels)
-    if choice == "original":
-        after, measured = before, 0.0
-    else:
-        final = samples(target)
-        after = features(final)
-        measured = assess(after, final[0])
+    with stage("validation"):
+        if choice == "original":
+            after, measured = before, 0.0
+        else:
+            final = samples(target)
+            after = features(final)
+            measured = assess(after, final[0])
     report["full_gain"] = measured
     report["after"] = vars(after)
     reasons = []

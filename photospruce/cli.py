@@ -230,6 +230,10 @@ def run(args) -> int:
 def main(argv=None) -> int:
     if argv is None:
         argv = sys.argv[1:]
+    if argv and argv[0] in ("metrics", "report"):
+        from .history import main as history
+
+        return history(argv[1:], markdown=argv[0] == "report")
     if argv[:1] == ["collection"]:
         from .collection import main as collection
 

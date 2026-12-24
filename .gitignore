@@ -31,3 +31,9 @@ PhotoSpruce-review-*.html
 # Local run reports can contain private photos and identifying details.
 /docs/runs/
 !/docs/benchmarks/fixtures/*.png
+
+# Local telemetry and metrics exports
+metrics.sqlite*
+events.jsonl*
+events.lock
+metrics.csv

@@ -393,3 +393,47 @@ PhotoSpruce's source code and documentation are available under the
 [MIT License](LICENSE). The PhotoSpruce name and logo are reserved and
 excluded from this grant. Third-party packages and separately downloaded
 model weights remain subject to their respective licenses.
+
+### Local collection metrics
+
+Collection runs record local SQLite history and rotating JSON event logs by default.
+The final JSON line includes the run ID. Reports use the most recent finished run
+unless you supply an ID. Replace the example numbers with IDs from your history.
+
+```sh
+spruce metrics history
+spruce metrics summary --run 2
+spruce metrics bottlenecks --run 2
+spruce metrics compare 1 2
+spruce metrics export --run 2 --format csv > metrics.csv
+spruce report --run 2 --compare 1 -o comparison.md
+spruce collection ./photos --no-metrics --log-level off
+```
+
+Use `PHOTOSPRUCE_METRICS=0` and `PHOTOSPRUCE_LOG_LEVEL=off` to disable both
+across runs. Logging levels are off, error, warning, info and debug. Info logs
+run boundaries, warnings and failures. Debug adds decisions. Each file rotates
+at 1 MiB with three backups. To erase history, the local image key and event
+logs, stop workers and run `spruce metrics clear --yes`. The separate destination
+queue, review sheets and background progress logs still contain job-specific
+paths. Clearing application history leaves these files and exports in place.
+
+The default directory is `~/Library/Application Support/PhotoSpruce` on macOS,
+`%LOCALAPPDATA%/PhotoSpruce` on Windows and `$XDG_STATE_HOME/photospruce`
+(falling back to `~/.local/state/photospruce`) on Linux. Use
+`PHOTOSPRUCE_DATA_DIR` to choose a private local directory. Keep it outside
+source folders, cloud storage and repositories. The database is unencrypted.
+It uses a per-database secret and a file content digest to match exact inputs
+across runs. Re-encoding or changing metadata changes the ID. The extra file
+read is included in collection wall time. Metrics and event logs omit paths,
+raw errors, EXIF and image bytes. Treat exported data as private.
+
+Observations are batched every 25 photos and on completion. They include
+dimensions, input and result features, scores, confidence, grouping, review
+reasons and manual choices. Candidate stages include rendering and assessment.
+The CSV stages field stores elapsed seconds, process CPU seconds and end-of-stage
+RSS in MiB in that order. Stage RSS is a snapshot, not incremental memory use.
+Run CPU totals cover per-photo processing and can exclude database and startup
+work. A failed storage operation disables the affected recorder for that run.
+Interrupted or force-quit runs may be incomplete. Use fresh destinations for
+benchmarks since resumed jobs skip previously completed files.

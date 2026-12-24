@@ -21,6 +21,7 @@ from filelock import FileLock, Timeout
 from .photos import INPUTS, OUTPUTS, load_photo, save_photo
 from .resources import MIB, Meter, detect
 from .selection import STRENGTH, select
+from .telemetry import Session, stage
 from .worker import Worker
 
 STATE = ".photospruce"
@@ -164,7 +165,9 @@ def process(source, relative, out, hardware, cohort, forced, fingerprint, report
     if limit < 1:
         worker.close()
         raise MemoryError("Insufficient free memory. Resume when memory is available.")
-    image = load_photo(source, None, max_pixels=limit)
+    with stage("decode"):
+        image = load_photo(source, None, max_pixels=limit)
+    report.update(dimensions=image.size, format=INPUTS[source.suffix.lower()])
     pixels = image.width * image.height
     if shutil.disk_usage(out).free < max(source.stat().st_size, pixels * 5) + 64 * MIB:
         raise OSError("Insufficient disk space")
@@ -201,12 +204,13 @@ def process(source, relative, out, hardware, cohort, forced, fingerprint, report
         if signature(source) + ":" + VERSION != fingerprint:
             raise ValueError("Input changed before publication")
 
-    publish(path, write)
+    with stage("publish"):
+        publish(path, write)
     return str(relative), signature(path)
 
 
-def run(db, root, out, args, worker):
-    start = time.monotonic()
+def run(db, root, out, args, worker, session):
+    start = session.start
     state(db, "running")
     hardware = None
     cohort = None if args.independent else {}
@@ -219,6 +223,8 @@ def run(db, root, out, args, worker):
         output = output_sig = fingerprint = None
         meter = None
         choice = row["choice"] if row else None
+        manual = bool(choice)
+        session.samples = {}
         try:
             if linked(source) or source.resolve() != source:
                 raise ValueError("Source path changed during scan")
@@ -247,7 +253,7 @@ def run(db, root, out, args, worker):
                 hardware = detect(not args.foreground)
                 print(json.dumps(asdict(hardware)), flush=True)
             report["hardware"] = asdict(hardware)
-            with Meter() as meter:
+            with Meter() as meter, session.measure():
                 output, output_sig = process(
                     source, relative, out, hardware, cohort, choice, fingerprint, report, worker
                 )
@@ -269,12 +275,15 @@ def run(db, root, out, args, worker):
                 "INSERT OR REPLACE INTO photos VALUES(?,?,?,?,?,?,?)",
                 (key, fingerprint, status, output, output_sig, json.dumps(report), choice),
             )
+        session.record(source, status, report, manual)
         print(json.dumps(dict(path=key, status=status, **report)), flush=True)
     with db:
         db.execute("UPDATE job SET state='finished' WHERE state!='cancelled'")
+    session.finish(state(db), hardware, totals)
     print(
         json.dumps(
             dict(
+                metrics_run=session.id,
                 state=state(db),
                 wall_s=round(time.monotonic() - start, 3),
                 queue=summary(db),
@@ -315,8 +324,11 @@ def gallery(db, out):
     return page.name
 
 
-def launch(root, out, folder, independent):
+def launch(root, out, folder, independent, args):
     cmd = [sys.executable, "-m", "photospruce.cli", "collection", str(root), "-o", str(out)]
+    cmd.extend(["--log-level", args.log_level])
+    if args.no_metrics:
+        cmd.append("--no-metrics")
     if independent:
         cmd.append("--independent")
     opts = (
@@ -357,8 +369,18 @@ def main(argv=None):
         action="store_true",
         help="Compare every eligible method for each photo without shoot reuse",
     )
+    parser.add_argument(
+        "--no-metrics", action="store_true", default=os.getenv("PHOTOSPRUCE_METRICS") == "0"
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=["off", "error", "warning", "info", "debug"],
+        default=os.getenv("PHOTOSPRUCE_LOG_LEVEL", "info").lower(),
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.log_level not in ("off", "error", "warning", "info", "debug"):
+        parser.error("Invalid log level")
     if args.background and (args.foreground or args.choose or args.action != "run"):
         parser.error("--background starts a normal collection run")
     if args.choose and args.action != "run":
@@ -395,7 +417,7 @@ def main(argv=None):
             initialise(db, root)
             if args.background:
                 with FileLock(str(folder / "worker.lock"), timeout=0):
-                    launch(root, out, folder, args.independent)
+                    launch(root, out, folder, args.independent, args)
                 return 0
             if args.action == "review":
                 print(gallery(db, out))
@@ -440,8 +462,8 @@ def main(argv=None):
                     with db:
                         db.execute("UPDATE photos SET choice=? WHERE path=?", (method, key))
                 try:
-                    with closing(Worker()) as worker:
-                        return run(db, root, out, args, worker)
+                    with closing(Worker()) as worker, closing(Session(args)) as session:
+                        return run(db, root, out, args, worker, session)
                 except BaseException:
                     state(db, "interrupted")
                     raise

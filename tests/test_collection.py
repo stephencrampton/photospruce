@@ -63,6 +63,7 @@ class RankingTests(unittest.TestCase):
 class CollectionTests(unittest.TestCase):
     def setUp(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict("os.environ", PHOTOSPRUCE_DATA_DIR=str(folder / "metrics")))
         self.root = folder / "source"
         self.out = folder / "source - Enhanced"
         self.source = self.root / "nested" / "photo.png"

@@ -20,4 +20,6 @@ The individual photo check in `docs/runs/2026-12-23-individual-check/README.md` 
 
 The performance profile in `docs/runs/2026-12-23-profile/README.md` includes stage timings and a face detector reuse experiment on the same 100 scans.
 
+The recorder overhead study in `docs/runs/2026-12-23-telemetry/README.md` compares four configurations and links to a generated history report.
+
 For future reports use a dated directory under `docs/runs/` with a separate Markdown file for each mode. Keep the sample set fixed when comparing modes, use fresh output folders and record the sampling seed, hardware, timings, decisions, errors and any visible regressions.
