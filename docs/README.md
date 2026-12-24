@@ -22,4 +22,6 @@ The performance profile in `docs/runs/2026-12-23-profile/README.md` includes sta
 
 The recorder overhead study in `docs/runs/2026-12-23-telemetry/README.md` compares four configurations and links to a generated history report.
 
+The 24 December 2026 Quality comparison in `docs/runs/2026-12-24-quality/README.md` covers all 60 examples, with earlier, conservative and aggressive results, detail crops of 17 flagged photos and a local preference gallery.
+
 For future reports use a dated directory under `docs/runs/` with a separate Markdown file for each mode. Keep the sample set fixed when comparing modes, use fresh output folders and record the sampling seed, hardware, timings, decisions, errors and any visible regressions.

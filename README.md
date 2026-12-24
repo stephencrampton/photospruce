@@ -38,7 +38,81 @@ uv run spruce collection "./Family Photos" --background
 uv run spruce collection "./Family Photos" --action status
 ```
 
-The default destination is a sibling called `Family Photos - Enhanced`.
+The collection default is **Quality** with conservative corrections. The output
+is a sibling named `Family Photos-enhanced-conservative`. You can also run
+stronger corrections, or create both versions from the same originals.
+
+```sh
+uv run spruce collection "./Family Photos" --correction both
+uv run spruce review "./Family Photos"
+```
+
+The second folder is `Family Photos-enhanced-aggressive`. The two passes run
+sequentially and have separate queues. Use `--correction aggressive` to run,
+resume or inspect just that folder. Use one correction at a time for `-o`,
+`--background` or job actions. A custom destination cannot be reused with a
+different correction, mode, neural setting or dehaze setting. Use a fresh path
+when comparing settings. Both variants read the unmodified source.
+
+### Quality processing
+
+Quality measures flat regions and detailed edges at native resolution, checks
+grain at three scales and looks for discontinuities across JPEG block edges.
+A 960 px overview guides tonal correction. The bundled [YuNet model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
+locates faces for feathered exposure and contrast adjustments. Its
+[MIT licence](photospruce/assets/yunet-LICENSE.txt) accompanies the March 2023
+ONNX checkpoint. No face identification or replacement is performed.
+
+With sufficient memory and cached SCUNet weights on Metal or CUDA, the worker
+can denoise a guide up to 1280 px on its long side. It blends a limited
+correction into the original at native resolution, strongest away from edges.
+Without a compatible device, or with `--neural off`, the pipeline uses local
+filtering. Collections do not fetch weights. Input-dependent processing also
+includes chroma smoothing, stain correction, selective vibrance and sharpening
+at two scales. Muted monochrome and sepia images skip colour expansion.
+Where the cast agrees across several brightness bands, the pipeline also uses
+a partial CIELAB correction. On heavily textured prints, repeated horizontal
+and vertical peaks in multiple flat samples can trigger a narrow frequency
+filter. It suppresses regular print patterns and flags the result for review.
+
+`--dehaze auto` combines raised black levels with a smoothed local dark-channel
+estimate. Use `--dehaze off` for intentional fog, white paper or a hazy look,
+or `--dehaze on` to try a stronger black point and local correction. Other
+exposure and contrast adjustments remain enabled. Dehazing cannot recover
+detail lost to clipping and can exaggerate dust, noise and colour casts.
+
+Each photo is assessed independently, including a check on the same regions
+after rendering. Elevated clipping, detail loss, grain or face exposure risk
+triggers a half-strength retry. Remaining risks or weak measured gains can
+retain the original. Inspect images marked for review. The scores are heuristics
+and have a different scale from Fast mode. Quality leaves numerical confidence
+unset. The per-file `quality` report includes the plan, measurements and
+applied blend. A manual choice bypasses automatic rejection. For example,
+after checking the images from `--action review`, use a listed method to save
+a chosen version as a separate file.
+
+```sh
+uv run spruce collection "./Family Photos" --choose "1998/scan.png" quality-conservative
+```
+
+### Comparing and rating results
+
+`spruce review` creates a local HTML gallery for every matching photo.
+Use `--previous PATH` for an optional earlier output, and `--conservative PATH`
+or `--aggressive PATH` for custom destinations. Keep the gallery alongside the
+folders it links to. Open it in a browser, choose any two versions, then zoom
+and drag to pan both together. Browser support for HEIF varies. Open the
+linked file separately if necessary. Export your picks before closing the
+page. The JSON contains filenames, preferences and notes, and can be imported
+in the same gallery. It does not replace photos or train a model.
+
+Use `--mode fast` for the earlier preset selector and shoot reuse. This retains
+the old sibling destination `Family Photos - Enhanced`. Repeat the same options
+when resuming jobs or inspecting their queues. The single-image command has
+its own model and strength controls.
+
+### Storage and originals
+
 Use `-o PATH` to choose another destination and repeat that option on every
 command for the job. Use separate, trusted, local source and destination
 trees. Keep the destination off synced drives if the photos must stay local.
@@ -77,7 +151,7 @@ A file published just before an interruption may require manual inspection
 if its completion record was never committed. Keep the queue, logs and review
 images private. They contain paths and may contain photo content.
 
-### Automatic selection and review
+### Fast mode selection and review
 
 A 384 px overview measures exposure, contrast, colour and clipping. On larger
 images two native-resolution crops also measure texture and noise. The
@@ -114,10 +188,10 @@ Use a relative path and one of the displayed methods to save a separate
 chosen version and resolve that item. The automatic output is retained.
 
 ```sh
-uv run spruce collection "./Family Photos" --choose "1998/scan.png" natural
+uv run spruce collection "./Family Photos" --mode fast --choose "1998/scan.png" natural
 ```
 
-### Shoot-aware selection
+### Fast mode shoot grouping
 
 Collection processing keeps up to 64 representative profiles in memory for
 one run. The first two similar photos must independently agree on a clear
@@ -181,7 +255,7 @@ as they can overlap. Run totals sum per-photo CPU and include scanning and
 pauses in wall time.
 
 Run `uv run python tests/benchmark_collection.py` for a reproducible synthetic
-benchmark. It compares rendered outputs against a known clean gradient using
+Fast mode benchmark. It compares rendered outputs against a known clean gradient using
 PSNR in dB, checks exact preservation and verifies the second run skips outputs.
 Higher PSNR indicates lower pixel error on this fixture. Real collections need
 visual review, particularly portraits, artistic lighting and fine textures.

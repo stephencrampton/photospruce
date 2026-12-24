@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 from photospruce.collection import main
+from photospruce.quality import enhance
 from photospruce.resources import Resources
 from photospruce.selection import features, samples, select
 
@@ -65,7 +66,7 @@ class CollectionTests(unittest.TestCase):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.dict("os.environ", PHOTOSPRUCE_DATA_DIR=str(folder / "metrics")))
         self.root = folder / "source"
-        self.out = folder / "source - Enhanced"
+        self.out = folder / "source-enhanced-conservative"
         self.source = self.root / "nested" / "photo.png"
         self.source.parent.mkdir(parents=True)
         ramp().save(self.source)
@@ -116,9 +117,9 @@ class CollectionTests(unittest.TestCase):
 
         def stop(*args):
             self.cli("--action", "cancel")
-            return select(*args)
+            return enhance(*args)
 
-        with patch("photospruce.collection.select", side_effect=stop):
+        with patch("photospruce.collection.enhance", side_effect=stop):
             summary = json.loads(self.cli(code=130)[-1])
         self.assertEqual(summary["state"], "cancelled")
         self.assertEqual(summary["processed"], 1)
@@ -136,18 +137,48 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(report["skipped"], 1)
 
     def test_review_and_choice(self):
+        self.out = self.root.parent / "source - Enhanced"
         ramp(0.35).save(self.source)
         with patch("photospruce.selection.gain", side_effect=[1.0, 1.1, 0.7, 1.1]):
-            self.cli()
-        row = json.loads(self.cli("--action", "report")[0])
+            self.cli("--mode", "fast")
+        row = json.loads(self.cli("--mode", "fast", "--action", "report")[0])
         self.assertEqual(row["status"], "review")
         self.assertTrue((self.out / row["review"]).is_file())
-        page = Path(self.cli("--action", "review")[0])
+        page = Path(self.cli("--mode", "fast", "--action", "review")[0])
         self.assertIn("photo.png", page.read_text())
-        self.cli("--choose", row["path"], "original")
+        self.cli("--mode", "fast", "--choose", row["path"], "original")
         chosen = self.out / "nested" / "photo.chosen-original.png"
         self.assertEqual(chosen.read_bytes(), self.source.read_bytes())
         self.assertTrue((self.out / row["output"]).exists())
+
+    def test_default_quality_pair_and_resume_settings(self):
+        ramp(0.52, 52).save(self.source)
+        rows = [json.loads(x) for x in self.cli("--correction", "both")]
+        edits = [r for r in rows if "path" in r]
+        self.assertEqual([r["mode"] for r in edits], ["quality", "quality"])
+        self.assertEqual(
+            [r["quality"]["correction"] for r in edits], ["conservative", "aggressive"]
+        )
+        a = self.out / "nested" / "photo.png"
+        b = self.root.parent / "source-enhanced-aggressive" / "nested" / "photo.png"
+        self.assertNotEqual(a.read_bytes(), b.read_bytes())
+        self.cli("--dehaze", "off", code=1)
+        self.assertEqual(json.loads(self.cli()[-1])["skipped"], 1)
+        self.assertEqual(json.loads(self.cli("--correction", "aggressive")[-1])["skipped"], 1)
+
+    def test_quality_review(self):
+        ramp(0.5, 62).save(self.source)
+        with patch("photospruce.quality.unsafe", return_value="lost detail"):
+            self.cli()
+        r = json.loads(self.cli("--action", "report")[0])
+        self.assertEqual(r["method"], "original")
+        self.assertEqual(r["status"], "review")
+        self.assertTrue((self.out / r["review"]).exists())
+        self.cli("--choose", r["path"], "original")
+        self.assertEqual(
+            (self.out / "nested" / "photo.chosen-original.png").read_bytes(),
+            self.source.read_bytes(),
+        )
 
     def test_no_link_writes(self):
         self.out.mkdir()

@@ -19,6 +19,7 @@ import psutil
 from filelock import FileLock, Timeout
 
 from .photos import INPUTS, OUTPUTS, load_photo, save_photo
+from .quality import enhance
 from .resources import MIB, Meter, detect
 from .selection import STRENGTH, select
 from .telemetry import Session, stage
@@ -157,7 +158,13 @@ def checkpoint(db, worker):
     return current == "running"
 
 
-def process(source, relative, out, hardware, cohort, forced, fingerprint, report, worker):
+def recipe(args):
+    if args.mode == "fast":
+        return VERSION
+    return f"quality-v2:{args.correction}:{args.dehaze}:{args.neural}"
+
+
+def process(source, relative, out, hardware, cohort, forced, fingerprint, report, worker, args):
     available = psutil.virtual_memory().available // MIB
     report["available_mb"] = available
     reserve = max(512, hardware.total_mb // 10)
@@ -171,19 +178,25 @@ def process(source, relative, out, hardware, cohort, forced, fingerprint, report
     pixels = image.width * image.height
     if shutil.disk_usage(out).free < max(source.stat().st_size, pixels * 5) + 64 * MIB:
         raise OSError("Insufficient disk space")
-    allow = hardware.permits_scunet(available, pixels)
+    allow = args.neural != "off" and hardware.permits_scunet(available, pixels)
     if forced == "scunet" and not allow:
         raise ValueError("SCUNet needs cached weights and sufficient GPU and RAM headroom")
     report.update(pixels=pixels, scunet_eligible=allow)
     if not allow:
         worker.close()
     worker.begin()
-    target, decision, review = select(
-        image, worker if allow else None, cohort, forced, INPUTS[source.suffix.lower()]
-    )
+    report["mode"] = args.mode
+    if args.mode == "quality":
+        target, decision, review = enhance(
+            image, worker if allow else None, args.correction, args.dehaze, forced
+        )
+    else:
+        target, decision, review = select(
+            image, worker if allow else None, cohort, forced, INPUTS[source.suffix.lower()]
+        )
     report["gpu_calls"] = worker.calls
     report.update(decision)
-    if signature(source) + ":" + VERSION != fingerprint or linked(source):
+    if signature(source) + ":" + recipe(args) != fingerprint or linked(source):
         raise ValueError("Input changed during processing")
     if review:
         # Review sheets are private job artifacts, never scanned as new inputs.
@@ -201,7 +214,7 @@ def process(source, relative, out, hardware, cohort, forced, fingerprint, report
             shutil.copyfile(source, staged)
         else:
             save_photo(staged, target, image)
-        if signature(source) + ":" + VERSION != fingerprint:
+        if signature(source) + ":" + recipe(args) != fingerprint:
             raise ValueError("Input changed before publication")
 
     with stage("publish"):
@@ -228,7 +241,7 @@ def run(db, root, out, args, worker, session):
         try:
             if linked(source) or source.resolve() != source:
                 raise ValueError("Source path changed during scan")
-            fingerprint = signature(source) + ":" + VERSION
+            fingerprint = signature(source) + ":" + recipe(args)
             if row and row["status"] in ("done", "review") and not choice:
                 previous = out / row["output"]
                 if previous.exists() or linked(previous):
@@ -255,7 +268,16 @@ def run(db, root, out, args, worker, session):
             report["hardware"] = asdict(hardware)
             with Meter() as meter, session.measure():
                 output, output_sig = process(
-                    source, relative, out, hardware, cohort, choice, fingerprint, report, worker
+                    source,
+                    relative,
+                    out,
+                    hardware,
+                    cohort,
+                    choice,
+                    fingerprint,
+                    report,
+                    worker,
+                    args,
                 )
             status = "review" if "review" in report else "done"
             totals["processed"] += 1
@@ -284,6 +306,8 @@ def run(db, root, out, args, worker, session):
         json.dumps(
             dict(
                 metrics_run=session.id,
+                mode=args.mode,
+                correction=args.correction if args.mode == "quality" else None,
                 state=state(db),
                 wall_s=round(time.monotonic() - start, 3),
                 queue=summary(db),
@@ -326,7 +350,20 @@ def gallery(db, out):
 
 def launch(root, out, folder, independent, args):
     cmd = [sys.executable, "-m", "photospruce.cli", "collection", str(root), "-o", str(out)]
-    cmd.extend(["--log-level", args.log_level])
+    cmd.extend(
+        [
+            "--log-level",
+            args.log_level,
+            "--mode",
+            args.mode,
+            "--correction",
+            args.correction,
+            "--neural",
+            args.neural,
+            "--dehaze",
+            args.dehaze,
+        ]
+    )
     if args.no_metrics:
         cmd.append("--no-metrics")
     if independent:
@@ -357,6 +394,30 @@ def main(argv=None):
         choices=["run", "pause", "resume", "cancel", "status", "report", "review"],
         default="run",
     )
+    parser.add_argument(
+        "--mode",
+        choices=["quality", "fast"],
+        default="quality",
+        help="Quality (default) uses regional restoration. Fast runs the previous preset selector.",
+    )
+    parser.add_argument(
+        "--correction",
+        choices=["conservative", "aggressive", "both"],
+        default="conservative",
+        help="Quality strength. Both runs two separate sibling jobs in sequence.",
+    )
+    parser.add_argument(
+        "--dehaze",
+        choices=["auto", "on", "off"],
+        default="auto",
+        help="Control black-level and local haze correction in Quality mode.",
+    )
+    parser.add_argument(
+        "--neural",
+        choices=["auto", "off"],
+        default="auto",
+        help="Permit cached SCUNet when resources and image evidence allow.",
+    )
     parser.add_argument("--choose", nargs=2, metavar=("RELATIVE_PATH", "METHOD"))
     parser.add_argument(
         "--foreground", action="store_true", help="Use normal priority and all OpenCV threads"
@@ -385,6 +446,25 @@ def main(argv=None):
         parser.error("--background starts a normal collection run")
     if args.choose and args.action != "run":
         parser.error("Use --choose separately from --action")
+    if args.mode == "fast" and (
+        args.dehaze != "auto" or args.correction != "conservative" or args.neural != "auto"
+    ):
+        parser.error("--correction, --dehaze and --neural are Quality options")
+    if args.correction == "both":
+        if args.output_dir or args.choose or args.background or args.action != "run":
+            parser.error(
+                "Use a single correction for custom destinations, background jobs and job actions"
+            )
+        for level in ("conservative", "aggressive"):
+            args.correction = level
+            result = execute(args)
+            if result:
+                return result
+        return 0
+    return execute(args)
+
+
+def execute(args):
     try:
         root = args.source.resolve(strict=True)
         if (
@@ -394,7 +474,8 @@ def main(argv=None):
             or any(p.name.lower().endswith(PACKAGES) for p in (root, *root.parents))
         ):
             raise ValueError("Choose a regular source folder outside managed libraries")
-        destination_root = args.output_dir or root.with_name(root.name + " - Enhanced")
+        suffix = " - Enhanced" if args.mode == "fast" else "-enhanced-" + args.correction
+        destination_root = args.output_dir or root.with_name(root.name + suffix)
         if linked(destination_root):
             raise ValueError("Choose a destination folder instead of a link")
         out = destination_root.resolve()
@@ -452,6 +533,14 @@ def main(argv=None):
             with FileLock(
                 str(folder / "worker.lock"), timeout=2 if os.getenv("PHOTOSPRUCE_DETACHED") else 0
             ):
+                # Never invalidate previous rows by trying to resume a different recipe.
+                previous = db.execute(
+                    "SELECT fingerprint FROM photos WHERE fingerprint IS NOT NULL LIMIT 1"
+                ).fetchone()
+                if previous and previous[0].split(":", 2)[-1] != recipe(args):
+                    raise ValueError(
+                        "Different processing settings. Use the previous mode/options or a fresh destination."
+                    )
                 if args.choose:
                     key, method = args.choose
                     row = db.execute(

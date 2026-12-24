@@ -39,7 +39,9 @@ packages = ["photospruce"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/photospruce/*.py",
+    "/photospruce/assets/*",
     "/photospruce/viewer.html",
+    "/photospruce/quality_review.html",
     "/photospruce/logo.svg",
     "/tests/*.py",
     "/Makefile",

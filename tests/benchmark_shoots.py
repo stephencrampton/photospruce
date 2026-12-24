@@ -30,6 +30,8 @@ def run(source, out, options):
         "photospruce.cli",
         "collection",
         str(source),
+        "--mode",
+        "fast",
         "-o",
         str(out),
         *options,

@@ -121,6 +121,8 @@ class Session:
                 except PackageNotFoundError:
                     release = "source"
                 mode = "manual" if args.choose else "independent" if args.independent else "auto"
+                if getattr(args, "mode", "fast") == "quality" and not args.choose:
+                    mode = "quality-" + args.correction
                 with self.db:
                     self.id = self.db.execute(
                         "INSERT INTO runs(started,version,system,mode,logging,status) VALUES(?,?,?,?,?,?)",
@@ -182,6 +184,8 @@ class Session:
             detail = {
                 k: r[k]
                 for k in (
+                    "mode",
+                    "quality",
                     "features",
                     "after",
                     "pixels",

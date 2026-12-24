@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file: data:">
+<title>PhotoSpruce · Compare</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;background:#131917;color:#eff5ef;font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;--muted:#afbeb9;--line:#3b4943;--accent:#bcf2cb}
+header,.row,footer,.tools,nav,.choice{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,footer{background:#1d2622;padding:14px 3%;border-bottom:1px solid var(--line)}
+header strong{font-size:18px;letter-spacing:-.5px;color:var(--accent)}.brand{margin-right:auto}
+#meter{height:3px;background:#2f3935}#bar{height:100%;background:var(--accent)}
+button,select,input{font:inherit;border:1px solid var(--line);padding:7px 12px;background:#242f2b;color:#eef6f3;border-radius:7px;min-height:36px;max-width:100%}
+select{cursor:pointer}button{cursor:pointer}button:hover{border-color:#adc3b6}button[aria-pressed=true],#save{background:var(--accent);color:#112f22;border-color:var(--accent);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+button:disabled{opacity:.4;cursor:default}button:disabled:hover{border-color:var(--line)}
+#jump{font-weight:600;max-width:min(73vw,340px)}#note{color:#fff4dc;flex:1;min-width:160px}
+main{padding:13px 3%}.tools{margin-left:auto}.small{font-size:13px;color:var(--muted)}
+.panes{margin:13px 0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#1d2622}
+figcaption{padding:7px 10px;display:flex;align-items:center;justify-content:space-between}
+figcaption select{border-color:transparent;padding:4px;font-weight:600;background:transparent}
+.viewport{height:clamp(280px,calc(100dvh - 344px),82vh);position:relative;overflow:hidden;background:#0a0d0c;display:grid;place-items:center;touch-action:none;user-select:none}
+.viewport img{display:block;position:absolute;max-width:none;pointer-events:none}
+.zoom .viewport{cursor:grab}.zoom .viewport:active{cursor:grabbing}
+a{color:var(--muted);text-decoration:none;font-size:13px}a:hover{text-decoration:underline}
+.choice{margin-top:4px}.choice strong{margin-right:5px}#next{border-color:#6b897a}
+footer{padding:12px 3%;border-top:1px solid var(--line);border-bottom:none}#comment{flex:1;min-width:175px;background:#101815}
+#notice{display:block;padding:10px 3%}#archive{display:none}
+@media(max-width:820px){.tools{margin-left:0}.panes{gap:5px}figcaption{padding:4px;flex-wrap:wrap}figcaption a{display:none}figcaption select{width:100%}button,select,input{font-size:13px;padding:6px}.viewport{height:42vh}#note{font-size:13px}.small{font-size:12px}}
+</style>
+<header><span class="brand"><strong>PhotoSpruce</strong> &nbsp; / &nbsp; Compare</span>
+<span id="count" class="small"></span><button id="load">Import picks</button><input type="file" id="archive" accept=".json">
+<button id="save">Export picks</button></header>
+<div id="meter"><div id="bar"></div></div>
+<main>
+<div class="row"><select aria-label="Photo" id="jump"></select><span id="note"></span>
+<div class="tools"><button id="fit">Fit</button><button id="real">100%</button><button id="double">200%</button><button id="focus">Detail</button></div></div>
+<div class="panes">
+<figure><figcaption><select aria-label="Left version"></select><a target="_blank" rel="noopener">Open file ↗</a></figcaption><div class="viewport"><span></span><img alt="Left comparison" draggable="false"></div></figure>
+<figure><figcaption><select aria-label="Right version"></select><a target="_blank" rel="noopener">Open file ↗</a></figcaption><div class="viewport"><span></span><img alt="Right comparison" draggable="false"></div></figure>
+</div>
+<div class="row"><div class="choice" id="options"><strong>My pick</strong></div>
+<nav style="margin-left:auto"><button id="back">← Previous</button><button id="next">Next →</button></nav></div>
+</main>
+<footer><input id="comment" aria-label="Optional preference note" maxlength="600" placeholder="Optional note · What looks better or still needs work?"><button id="clear">Clear pick</button><button id="unrated">Next unrated</button></footer>
+<span class="small" role="status" id="notice"></span>
+<script>
+const {photos,labels}=/*COLLECTION*/;
+const el=id=>document.getElementById(id), panes=[...document.querySelectorAll('figure')];
+const choices=labels.concat('Neither','Unsure'), entries=photos.map(()=>({pick:'',note:''}));
+const key='photospruce-picks:'+location.pathname+':'+photos.map(p=>p.name).join('|');
+let pos=0,scale=0,x=.5,y=.5,drag,canSave=true;
+const current=()=>photos[pos];
+function message(extra=''){
+ el('notice').textContent=extra||((canSave?'Saved in this browser when local storage is available. ':'Local storage unavailable. ')+
+ 'Export to keep your picks and notes. Includes filenames, no photos. Use ← / → to move and drag to pan both views.');
+}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(entries))}catch{canSave=false}
+ const done=entries.filter(e=>e.pick).length;
+ el('count').textContent=done+' of '+photos.length+' rated';
+ el('bar').style.width=(done/photos.length*100)+'%';
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',entries[pos].pick===choices[i]));
+ el('jump').options[pos].textContent=label(pos);
+ message();
+}
+function label(i){return (entries[i].pick?'✓ ':'')+String(i+1).padStart(2,'0')+'   '+photos[i].name}
+function zoom(value){
+ scale=value;document.body.classList.toggle('zoom',!!scale);
+ [el('fit'),el('real'),el('double')].forEach((b,i)=>b.setAttribute('aria-pressed',scale===i));
+ layout()
+}
+function layout(){
+ for(const pane of panes){
+  const area=pane.querySelector('.viewport'),img=area.querySelector('img');
+  if(!img.naturalWidth)continue;
+  const ratio=scale?scale/window.devicePixelRatio:Math.min(area.clientWidth/img.naturalWidth,area.clientHeight/img.naturalHeight);
+  const w=img.naturalWidth*ratio,h=img.naturalHeight*ratio;
+  function start(view,extent,centre){return (extent<=view?(view-extent)/2:Math.max(view-extent,Math.min(0,view/2-extent*centre)))+'px'}
+  Object.assign(img.style,{width:w+'px',height:h+'px',left:start(area.clientWidth,w,x),top:start(area.clientHeight,h,y)});
+ }
+}
+function loadVersion(pane){
+ const sel=pane.querySelector('select'),img=pane.querySelector('img'),url=current().urls[sel.selectedIndex];
+ pane.querySelector('a').href=url; img.style.visibility='hidden';
+ pane.querySelector('.viewport span').textContent='Loading…';
+ img.onload=()=>{pane.querySelector('.viewport span').textContent='';img.style.visibility='visible';layout()};
+ img.onerror=()=>{pane.querySelector('.viewport span').textContent='Use Open file or check the path.'};
+ img.src=url;
+}
+function show(i){
+ pos=Math.max(0,Math.min(photos.length-1,i));
+ el('jump').selectedIndex=pos; el('note').textContent=current().note;
+ el('back').disabled=pos===0;el('next').disabled=pos===photos.length-1;
+ x=current().x;y=current().y;
+ panes.forEach(loadVersion);el('comment').value=entries[pos].note;save();
+}
+function valid(e){return e&&typeof e.note==='string'&&e.note.length<=600&&(e.pick===''||choices.includes(e.pick))}
+try{const old=JSON.parse(localStorage.getItem(key));if(Array.isArray(old)&&old.length===entries.length&&old.every(valid))entries.splice(0,entries.length,...old)}catch{canSave=false}
+photos.forEach((p,i)=>el('jump').add(new Option(label(i))));
+el('jump').onchange=e=>show(e.target.selectedIndex);
+panes.forEach((pane,i)=>{
+ const s=pane.querySelector('select'),v=pane.querySelector('.viewport');
+ labels.forEach(l=>s.add(new Option(l)));s.selectedIndex=labels.length-2+i;
+ s.onchange=()=>loadVersion(pane);
+ v.onpointerdown=e=>{if(scale){v.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]}};
+ v.onpointermove=e=>{if(!drag||!v.hasPointerCapture(e.pointerId))return;
+ const img=v.querySelector('img');
+ x=Math.min(1,Math.max(0,drag[2]-(e.clientX-drag[0])/img.width));
+ y=Math.min(1,Math.max(0,drag[3]-(e.clientY-drag[1])/img.height));layout()};
+ v.onlostpointercapture=()=>drag=null;
+ v.ondblclick=e=>{if(!scale){const rect=v.querySelector('img').getBoundingClientRect();x=(e.clientX-rect.left)/rect.width;y=(e.clientY-rect.top)/rect.height}zoom(scale?0:1)}
+});
+const buttons=choices.map(c=>{const b=document.createElement('button');b.textContent=c;b.onclick=()=>{entries[pos].pick=c;save()};el('options').append(b);return b});
+el('comment').oninput=e=>{entries[pos].note=e.target.value;save()};
+el('clear').onclick=()=>{entries[pos].pick='';save()};
+el('unrated').onclick=()=>{for(let n=1;n<=photos.length;n++){const i=(pos+n)%photos.length;if(!entries[i].pick)return show(i)}message('All rated. Export your picks to keep a copy.')};
+el('fit').onclick=()=>zoom(0);el('real').onclick=()=>zoom(1);el('double').onclick=()=>zoom(2);
+el('focus').onclick=()=>{x=current().x;y=current().y;zoom(1)};
+el('back').onclick=()=>show(pos-1);el('next').onclick=()=>show(pos+1);
+window.onresize=layout;
+window.onkeydown=e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ if(e.key==='ArrowLeft')show(pos-1);if(e.key==='ArrowRight')show(pos+1)};
+el('save').onclick=()=>{
+ const picks=photos.map((p,i)=>({file:p.name,pick:entries[i].pick,note:entries[i].note}));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(picks,null,2)],{type:'application/json'}));
+ a.download='PhotoSpruce-picks.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+el('load').onclick=()=>el('archive').click();
+el('archive').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const picks=JSON.parse(await file.text());
+ if(!Array.isArray(picks)||picks.length!==photos.length||picks.some((r,i)=>!valid(r)||r.file!==photos[i].name))throw Error();
+ if(entries.some(e=>e.pick||e.note)&&!confirm('Replace this gallery’s current picks and notes?'))return;
+ picks.forEach(({pick,note},i)=>entries[i]={pick,note});photos.forEach((p,i)=>el('jump').options[i].textContent=label(i));show(pos);
+ }catch{message('Choose a saved JSON file exported from this gallery.')}finally{e.target.value=''}
+};
+show(0);zoom(0);
+</script>
+</html>

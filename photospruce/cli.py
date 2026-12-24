@@ -234,6 +234,10 @@ def main(argv=None) -> int:
         from .history import main as history
 
         return history(argv[1:], markdown=argv[0] == "report")
+    if argv[:1] == ["review"]:
+        from .review import main as review
+
+        return review(argv[1:])
     if argv[:1] == ["collection"]:
         from .collection import main as collection
 

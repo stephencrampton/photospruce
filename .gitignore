@@ -37,3 +37,6 @@ metrics.sqlite*
 events.jsonl*
 events.lock
 metrics.csv
+
+# Personal gallery selections and comments
+PhotoSpruce-picks*.json

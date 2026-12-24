@@ -40,6 +40,8 @@ def measure(root):
         "photospruce.cli",
         "collection",
         str(source),
+        "--mode",
+        "fast",
         "-o",
         str(output),
     ]
