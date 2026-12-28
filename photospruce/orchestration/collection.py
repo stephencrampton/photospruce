@@ -35,7 +35,20 @@ def recipe(args):
     return f"quality-v2:{args.correction}:{args.dehaze}:{args.neural}"
 
 
-def process(source, relative, out, hardware, cohort, forced, fingerprint, report, worker, args):
+def process(
+    source,
+    relative,
+    out,
+    hardware,
+    cohort,
+    forced,
+    fingerprint,
+    report,
+    worker,
+    args,
+    *,
+    save_review=True,
+):
     """Check resources, evaluate an edit and publish it only if the source is unchanged."""
     available = psutil.virtual_memory().available // MIB
     report["available_mb"] = available
@@ -70,7 +83,7 @@ def process(source, relative, out, hardware, cohort, forced, fingerprint, report
     report.update(decision)
     if signature(source) + ":" + recipe(args) != fingerprint or linked(source):
         raise ValueError("Input changed during processing")
-    if review:
+    if review and save_review:
         # Review sheets are private job artifacts, never scanned as new inputs.
         with tempfile.NamedTemporaryFile(dir=out / STATE, suffix=".jpg", delete=False) as f:
             review.save(f, "JPEG", quality=94)

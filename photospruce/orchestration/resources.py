@@ -33,7 +33,7 @@ class Resources:
         )
 
 
-def detect(background=True):
+def detect(background=True, *, probe_gpu=True):
     """Configure CPU use and probe the GPU in a short-lived subprocess."""
     cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
     threads = max(1, min(4, cores // 2)) if background else cores
@@ -47,6 +47,10 @@ def detect(background=True):
                 proc.nice(max(10, proc.nice()))
         except psutil.Error:
             pass
+    if not probe_gpu:
+        return Resources(
+            cores, threads, psutil.virtual_memory().total // MIB, "cpu", None, None, False
+        )
     # Isolate GPU driver errors and keep torch out of the parent process.
     try:
         device, name, free = json.loads(

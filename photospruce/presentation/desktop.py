@@ -1,0 +1,121 @@
+"""PhotoSpruce.app bridge. Send one JSON line per event, keeping pixels on disk."""
+
+import argparse
+import json
+from itertools import count
+from pathlib import Path
+
+from ..constants import INPUTS, OUTPUTS
+from ..orchestration.files import PACKAGES, STATE, linked, roots, scan, signature
+
+
+def emit(**event):
+    print(json.dumps(event), flush=True)
+
+
+def selection(source):
+    """Use the collection scanner for folders, and allow explicit single files."""
+    path = source.resolve(strict=True)
+    if linked(source) or any(p.name.lower().endswith(PACKAGES) for p in (path, *path.parents)):
+        raise ValueError("Choose photos outside managed libraries and app packages.")
+    if path.is_dir() and not (path / STATE).exists():
+        return path, list(scan(path))
+    if path.is_file() and path.suffix.lower() in INPUTS:
+        return path.parent, [Path(path.name)]
+    raise ValueError("Choose an original folder or a JPEG, PNG, HEIC or HEIF photo.")
+
+
+def output(args, folder):
+    """Reserve a fresh tree, or choose an unused sibling name for a single photo."""
+    parent = args.output_parent.resolve(strict=True)
+    if not parent.is_dir() or any(
+        p.name.lower().endswith(PACKAGES) for p in (parent, *parent.parents)
+    ):
+        raise ValueError("Choose an output folder outside managed libraries.")
+    for number in count(1):
+        extra = "" if number == 1 else f" {number}"
+        if folder:
+            args.output_dir = parent / f"{args.source.name} - Enhanced{extra}"
+            _, out = roots(args)
+            try:
+                out.mkdir()
+            except FileExistsError:
+                continue
+            (out / STATE).mkdir()
+            return out, None
+        name = Path(f"{args.source.stem}{extra}_enhanced{args.source.suffix}")
+        paths = [parent / name]
+        if name.suffix.lower() not in OUTPUTS:
+            paths.append(parent / (name.name + ".jpg"))
+        if not any(p.exists() or linked(p) for p in paths):
+            return parent, name
+
+
+def run(args):
+    """List inputs quickly. Only import the image engine once enhancement starts."""
+    root, photos = selection(args.source)
+    if not photos:
+        raise ValueError("No supported photos found in this folder.")
+    emit(photos=[str(root / photo) for photo in photos])
+    if args.output_parent is None:
+        return
+
+    from ..ai.worker import Worker
+    from ..orchestration.collection import process, recipe
+    from ..orchestration.resources import detect
+
+    hardware = detect(background=False, probe_gpu=False)
+    worker = Worker()
+    out, single = output(args, args.source.is_dir())
+    for index, photo in enumerate(photos):
+        source = root / photo
+        report = {}
+        try:
+            if linked(source) or source.resolve(strict=True) != source:
+                raise ValueError("The source path changed. Open the folder again.")
+            fingerprint = signature(source) + ":" + recipe(args)
+            relative, _ = process(
+                source,
+                single or photo,
+                out,
+                hardware,
+                None,
+                None,
+                fingerprint,
+                report,
+                worker,
+                args,
+                save_review=False,
+            )
+        except Exception as exc:
+            # One unreadable file should not stop the rest of a folder.
+            emit(index=index, error=str(exc) or type(exc).__name__)
+        else:
+            emit(
+                index=index,
+                result=str(out / relative),
+                unchanged=report["method"] == "original",
+                review=report["reasons"],
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--output-parent", type=Path)
+    parser.add_argument(
+        "--correction", choices=("conservative", "aggressive"), default="conservative"
+    )
+    parser.set_defaults(mode="quality", neural="off", dehaze="auto")
+    try:
+        run(parser.parse_args())
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:
+        emit(error=str(exc) or type(exc).__name__)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

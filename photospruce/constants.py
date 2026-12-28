@@ -18,4 +18,5 @@ MODEL_LABELS = {
 }
 
 
-GENERATED_SUFFIXES = ("_enhanced", "_comparison", "_preview")
+# Edited HEIF photos get a JPEG extension after the original suffix.
+GENERATED_SUFFIXES = ("_enhanced", "_enhanced.heic", "_enhanced.heif", "_comparison", "_preview")

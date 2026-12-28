@@ -1,30 +1,147 @@
-<img src="photospruce/static/logo.svg" width="92" alt="">
+<img src="photospruce/static/logo.svg" width="72" alt="">
 
 # PhotoSpruce
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-12654f.svg)](LICENSE)
+Enhance a photo or a whole folder locally. Compare the results with a
+draggable divider and keep your originals untouched. Works with JPEG, PNG,
+HEIC and HEIF.
 
-**Better photos. Right on your Mac.**
+The Mac app is a thin SwiftUI wrapper. It handles file selection, progress
+and visual comparison. Python scans folders, enhances photos, checks quality
+and saves copies. Our goal is to run that same Python engine on **macOS,
+Windows and Linux**. Windows and Linux runs still need validation.
 
-Enhance JPEG, PNG, HEIC and HEIF photographs on your Mac. Use the command line
-for batches or the local browser viewer to compare results. The CLI leaves
-originals untouched and refuses to replace an existing output.
+## Build, install and run the Mac app
 
-## Install and verify
+**Already have PhotoSpruce.dmg?** Double-click it and skip to step 2.
+The app runs offline on Apple Silicon with macOS 14 or later. It includes
+its own Python runtime.
+
+1. **Build.** From the repository root, run the following commands. You need
+   Xcode Command Line Tools and [uv](https://docs.astral.sh/uv/). If missing,
+   install them with `xcode-select --install` and `brew install uv` respectively.
+
+   ```sh
+   make bundle
+   open dist/PhotoSpruce.dmg
+   ```
+
+2. **Install.** Drag **PhotoSpruce** onto **Applications** in the disk image.
+   Eject the disk image and open **PhotoSpruce** from Applications.
+3. **Enhance.** Click **Open Folder** or **Open Photo**, or drop one onto the
+   window. Start with **Conservative** and click **Enhance Folder** or
+   **Enhance Photo**. For Apple Photos, export the photos to a regular folder first.
+4. **Compare.** Select a thumbnail or use the arrow keys as results arrive.
+   Drag across **Split** to compare, double-click a detail to zoom, or switch
+   between **Original** and **Enhanced**. **Show in Finder** reveals the saved file.
+
+A folder named `Holiday` gets a sibling named `Holiday - Enhanced` with the
+same subfolders. A single `beach.jpg` gets a copy named `beach_enhanced.jpg`.
+Change **Save in** to pick another parent folder. Repeated runs add a number
+to avoid overwriting earlier results. Edited HEIC and HEIF photos become JPEGs.
+**Original kept** means the quality checks preferred an unchanged copy.
+**Stop** keeps finished files. Use the [collection CLI](#automatic-collections)
+for resumable jobs.
+
+The app uses [Quality processing](#quality-processing) with automatic dehazing,
+the bundled YuNet face detector and local filters. The optional neural restoration
+models are available through Python. The DMG build is ad-hoc signed for local use.
+Before distributing the app publicly, follow Apple's [Developer ID signing and notarization
+workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+## Run PhotoSpruce with Python
+
+The Python CLI and local browser viewer run independently of SwiftUI.
+With [uv](https://docs.astral.sh/uv/) installed, run these commands from
+the repository root in a terminal or PowerShell. Replace `image.jpg` with
+a photo of your own.
 
 ```sh
-make install
-make check
+uv sync --locked
+uv run spruce image.jpg --preset natural --preview 1280 --compare
+uv run spruce image.jpg --preset restore --output restored.png
 ```
 
-The installer uses uv and Python 3.12. It installs uv if missing, syncs
+The first photo command writes `image_preview.jpg` and a comparison sheet named
+`image_preview_comparison.jpg`. The second saves a full-resolution PNG. Use a
+fresh output name for another run. Run `uv run python -m photospruce --help`
+to see the same CLI through Python.
+
+- [Presets](#presets) and [command-line options](#command-line-options) for one photo
+- [Batch processing](#batch-processing) for a single directory
+- [Automatic collections](#automatic-collections) for nested folders, recovery and review
+- [Optional SeedVR2 support](#optional-seedvr2-support) and [model comparison](#compare-four-models)
+- [Local browser viewer and API](#local-viewer-and-api) and [development](#development)
+
+On macOS, `make install` automates Python setup. It installs uv if missing, syncs
 `uv.lock`, and checks the console command. On iCloud Drive, macOS can hide the
 editable installation's Python path file. The installer links the package into
 the project's virtual environment there. Re-run `make install` if you recreate
 the environment. OpenCV 4 is shared with MLX-Gen.
 
 The base install includes the conventional presets and SCUNet. Without
-MLX-Gen, the default is Natural at 35% strength.
+MLX-Gen, the default is Natural at 35% strength. The optional SeedVR2 and
+Hybrid paths use MLX-Gen and require Apple Silicon. For the same local
+filters as the Mac app, use `uv run spruce collection ./photos --neural off`.
+
+## Presets
+
+| Preset | Processing |
+| --- | --- |
+| `natural` | Estimate noise and brightness, then adjust shadows, local contrast and edge detail. |
+| `restore` | Increase contrast and correct mild colour casts using near-neutral midtones. |
+| `portrait` | Use gentler sharpening and reduce adjustment around detected faces. |
+| `landscape` | Emphasise edge detail and local contrast. |
+| `low-light` | Prioritise luminance noise reduction and shadow lift. |
+| `ai` | Blend the original with SeedVR2 restoration. |
+| `hybrid` | Run restore first, then blend AI detail near edges while masking detected faces. |
+
+`--model faithful` is an alias for `--preset natural`. The `ai` and `hybrid`
+presets use SeedVR2 3B 4-bit. Choose a model, a preset or `--compare-models`.
+
+**AI can invent details and change faces.** Frontal face detection can miss
+people, especially in profiles, group shots or damaged scans. Check important
+details at full resolution before processing a collection. For archival work,
+start with a conventional preset.
+
+## Command-line options
+
+- `--strength` controls the final blend for every preset from 0 to 1. At zero,
+  inference is skipped unless a comparison needs it. JPEG is still re-encoded.
+- `--preview 1280` limits the longest edge before processing. Without it the
+  output keeps the oriented input dimensions.
+- `--compare` adds a side-by-side JPEG with matching centre crops at 1:1.
+  `--strengths` accepts up to six values for the sheet. The main output uses
+  `--strength`. Put the input path before the list of strengths.
+- `--output` selects a JPEG or PNG path for one photo. `--output-dir` creates
+  a destination folder and preserves the generated names.
+- `--dry-run` reports dimensions, estimated brightness and noise, preset,
+  strength and planned destination without writing files or starting MLX.
+- `--stats` reports elapsed time and peak resident memory for the CLI and
+  largest child process on macOS and Linux. These peaks exclude some GPU
+  allocations and may occur at different times.
+- `--low-ram` reduces the SCUNet tile width from 768 to 384 pixels or
+  activates MLX low-memory mode with a 2 GB cache limit. Total
+  memory use can be much higher. VAE tiling is always enabled. Start with a
+  small preview on a 16 GB machine.
+- `--timeout 600` sets the maximum seconds per model invocation, including a
+  whole group in batch mode. A lock prevents concurrent model runs across
+  this user's local CLI and viewer sharing the same temporary directory.
+
+## Batch processing
+
+```sh
+uv run spruce ./photos --batch --preset restore --dry-run
+uv run spruce ./photos --batch --preset restore --output-dir ./restored --stats
+```
+
+Batch mode scans the top level only and skips names ending in `_enhanced`,
+`_preview` or `_comparison`. Single-model batches load the model once per group
+of up to four photos. Comparison batches process one photo at a time.
+Intermediates use a temporary folder. Errors are reported per file
+and processing continues. A nonzero exit status means at least one failure,
+including existing destinations. If MLX stops partway through a group,
+completed images are kept. Retry missing results individually.
 
 ## Automatic collections
 
@@ -242,6 +359,50 @@ PSNR in dB, checks exact preservation and verifies the second run skips outputs.
 Higher PSNR indicates lower pixel error on this fixture. Real collections need
 visual review, particularly portraits, artistic lighting and fine textures.
 
+### Local collection metrics
+
+Collection runs record local SQLite history and rotating JSON event logs by default.
+The final JSON line includes the run ID. Reports use the most recent finished run
+unless you supply an ID. Replace the example numbers with IDs from your history.
+
+```sh
+spruce metrics history
+spruce metrics summary --run 2
+spruce metrics bottlenecks --run 2
+spruce metrics compare 1 2
+spruce metrics export --run 2 --format csv > metrics.csv
+spruce report --run 2 --compare 1 -o comparison.md
+spruce collection ./photos --no-metrics --log-level off
+```
+
+Use `PHOTOSPRUCE_METRICS=0` and `PHOTOSPRUCE_LOG_LEVEL=off` to disable both
+across runs. Logging levels are off, error, warning, info and debug. Info logs
+run boundaries, warnings and failures. Debug adds decisions. Each file rotates
+at 1 MiB with three backups. To erase history, the local image key and event
+logs, stop workers and run `spruce metrics clear --yes`. The separate destination
+queue, review sheets and background progress logs still contain job-specific
+paths. Clearing application history leaves these files and exports in place.
+
+The default directory is `~/Library/Application Support/PhotoSpruce` on macOS,
+`%LOCALAPPDATA%/PhotoSpruce` on Windows and `$XDG_STATE_HOME/photospruce`
+(falling back to `~/.local/state/photospruce`) on Linux. Use
+`PHOTOSPRUCE_DATA_DIR` to choose a private local directory. Keep it outside
+source folders, cloud storage and repositories. The database is unencrypted.
+It uses a per-database secret and a file content digest to match exact inputs
+across runs. Re-encoding or changing metadata changes the ID. The extra file
+read is included in collection wall time. Metrics and event logs omit paths,
+raw errors, EXIF and image bytes. Treat exported data as private.
+
+Observations are batched every 25 photos and on completion. They include
+dimensions, input and result measurements, scores, review reasons and
+manual choices. Fast mode also includes confidence and grouping. Candidate stages include rendering and assessment.
+The CSV stages field stores elapsed seconds, process CPU seconds and end-of-stage
+RSS in MiB in that order. Stage RSS is a snapshot, not incremental memory use.
+Run CPU totals cover per-photo processing and can exclude database and startup
+work. A failed storage operation disables the affected recorder for that run.
+Interrupted or force-quit runs may be incomplete. Use fresh destinations for
+benchmarks since resumed jobs skip previously completed files.
+
 ## Optional SeedVR2 support
 
 On Apple Silicon, installing MLX-Gen enables Hybrid, all four comparison
@@ -256,6 +417,12 @@ uv run mlxgen download --model AbstractFramework/seedvr2-3b-4bit
 
 For an offline first run without weights, use `--preset natural`. The five
 conventional presets use NumPy, Pillow and OpenCV and work without MLX.
+
+To compare three strengths with one Hybrid model pass, run the following command.
+
+```sh
+uv run spruce image.jpg --preset hybrid --strength 0.35 --strengths 0.15 0.35 0.6 --low-ram
+```
 
 ## Compare four models
 
@@ -303,76 +470,6 @@ when available or CPU otherwise. PhotoSpruce also reuses weights from the
 previous `~/.cache/photo-enhancer/` directory. Large images are processed in overlapping
 tiles with 64 pixels of context. SeedVR2 uses the [MLX-Gen packages](https://github.com/lpalbou/mlx-gen/blob/main/docs/upscaling.md).
 
-## Try a photo
-
-```sh
-uv run spruce image.jpg --preset natural --preview 1280 --compare
-uv run spruce image.jpg --preset restore --output restored.png
-uv run spruce image.jpg --preset hybrid --strength 0.35 --strengths 0.15 0.35 0.6 --low-ram
-```
-
-The first command produces `image_preview.jpg` and a comparison sheet named
-`image_preview_comparison.jpg`. The second saves a full-resolution PNG. The
-third saves `image_enhanced.jpg` and compares three strengths using one model
-pass. Use a new output name for another run.
-
-| Preset | Processing |
-| --- | --- |
-| `natural` | Estimate noise and brightness, then adjust shadows, local contrast and edge detail. |
-| `restore` | Increase contrast and correct mild colour casts using near-neutral midtones. |
-| `portrait` | Use gentler sharpening and reduce adjustment around detected faces. |
-| `landscape` | Emphasise edge detail and local contrast. |
-| `low-light` | Prioritise luminance noise reduction and shadow lift. |
-| `ai` | Blend the original with SeedVR2 restoration. |
-| `hybrid` | Run restore first, then blend AI detail near edges while masking detected faces. |
-
-`--model faithful` is an alias for `--preset natural`. The `ai` and `hybrid`
-presets use SeedVR2 3B 4-bit. Choose a model, a preset or `--compare-models`.
-
-**AI can invent details and change faces.** Frontal face detection can miss
-people, especially in profiles, group shots or damaged scans. Check important
-details at full resolution before processing a collection. For archival work,
-start with a conventional preset.
-
-## Command-line options
-
-- `--strength` controls the final blend for every preset from 0 to 1. At zero,
-  inference is skipped unless a comparison needs it. JPEG is still re-encoded.
-- `--preview 1280` limits the longest edge before processing. Without it the
-  output keeps the oriented input dimensions.
-- `--compare` adds a side-by-side JPEG with matching centre crops at 1:1.
-  `--strengths` accepts up to six values for the sheet. The main output uses
-  `--strength`. Put the input path before the list of strengths.
-- `--output` selects a JPEG or PNG path for one photo. `--output-dir` creates
-  a destination folder and preserves the generated names.
-- `--dry-run` reports dimensions, estimated brightness and noise, preset,
-  strength and planned destination without writing files or starting MLX.
-- `--stats` reports elapsed time and peak resident memory for the CLI and
-  largest child process on macOS and Linux. These peaks exclude some GPU
-  allocations and may occur at different times.
-- `--low-ram` reduces the SCUNet tile width from 768 to 384 pixels or
-  activates MLX low-memory mode with a 2 GB cache limit. Total
-  memory use can be much higher. VAE tiling is always enabled. Start with a
-  small preview on a 16 GB machine.
-- `--timeout 600` sets the maximum seconds per model invocation, including a
-  whole group in batch mode. A lock prevents concurrent model runs across
-  this user's local CLI and viewer sharing the same temporary directory.
-
-## Batch processing
-
-```sh
-uv run spruce ./photos --batch --preset restore --dry-run
-uv run spruce ./photos --batch --preset restore --output-dir ./restored --stats
-```
-
-Batch mode scans the top level only and skips names ending in `_enhanced`,
-`_preview` or `_comparison`. Single-model batches load the model once per group
-of up to four photos. Comparison batches process one photo at a time.
-Intermediates use a temporary folder. Errors are reported per file
-and processing continues. A nonzero exit status means at least one failure,
-including existing destinations. If MLX stops partway through a group,
-completed images are kept. Retry missing results individually.
-
 ## Local viewer and API
 
 ```sh
@@ -381,9 +478,9 @@ uv run spruce web
 
 You can also use `make api`. The original `enhance` and `enhance-web` commands remain available.
 
-Open [the local viewer](http://127.0.0.1:8000) on this Mac. Choose a photo,
+Open [the local viewer](http://127.0.0.1:8000) on the same computer. Choose a photo,
 preset and strength, select **Enhance photo**, then drag the divider to compare.
-Or choose **Compare all 4**, then **Compare models**. Pick any two results
+With the optional models installed, choose **Compare all 4**, then **Compare models**. Pick any two results
 with the left and right menus, or select Original on the left. Switch pairs
 without rerunning inference. Download the right-hand image or the full sheet.
 The viewer starts at a 1280 px preview. Select full resolution and run again
@@ -432,10 +529,20 @@ is the command's exit code.
 returns RGB pixels. `enhance_file` handles orientation, alpha, metadata and
 file creation. Both use the same model and strength defaults as the CLI.
 
+### Building the DMG
+
+`make bundle` compiles the SwiftUI window and embeds uv's relocatable Python
+3.12 runtime with the image dependencies pinned in `uv.lock`. It signs the app
+locally, runs a sample folder through the bundled interpreter, then creates and
+verifies `dist/PhotoSpruce.dmg`. The build uses temporary staging and leaves
+the Python development environment alone. `make clean` deletes the DMG.
+
 ### Finding the code
 
 | Task | Start here |
 | --- | --- |
+| Build the Mac app or change its interface | `macos/build.py`, `macos/Sources/` |
+| Connect the Mac app to the Python engine | `presentation/desktop.py` |
 | Route commands and parse photo or collection options | `main.py`, `cli.py` |
 | Choose a preset, combine filters with AI, or render a collection candidate | `methods.py` |
 | Read, restore, compare and save images | `image/` |
@@ -478,47 +585,3 @@ PhotoSpruce's source code and documentation are available under the
 [MIT License](LICENSE). The PhotoSpruce name and logo are reserved and
 excluded from this grant. Third-party packages and separately downloaded
 model weights remain subject to their respective licenses.
-
-### Local collection metrics
-
-Collection runs record local SQLite history and rotating JSON event logs by default.
-The final JSON line includes the run ID. Reports use the most recent finished run
-unless you supply an ID. Replace the example numbers with IDs from your history.
-
-```sh
-spruce metrics history
-spruce metrics summary --run 2
-spruce metrics bottlenecks --run 2
-spruce metrics compare 1 2
-spruce metrics export --run 2 --format csv > metrics.csv
-spruce report --run 2 --compare 1 -o comparison.md
-spruce collection ./photos --no-metrics --log-level off
-```
-
-Use `PHOTOSPRUCE_METRICS=0` and `PHOTOSPRUCE_LOG_LEVEL=off` to disable both
-across runs. Logging levels are off, error, warning, info and debug. Info logs
-run boundaries, warnings and failures. Debug adds decisions. Each file rotates
-at 1 MiB with three backups. To erase history, the local image key and event
-logs, stop workers and run `spruce metrics clear --yes`. The separate destination
-queue, review sheets and background progress logs still contain job-specific
-paths. Clearing application history leaves these files and exports in place.
-
-The default directory is `~/Library/Application Support/PhotoSpruce` on macOS,
-`%LOCALAPPDATA%/PhotoSpruce` on Windows and `$XDG_STATE_HOME/photospruce`
-(falling back to `~/.local/state/photospruce`) on Linux. Use
-`PHOTOSPRUCE_DATA_DIR` to choose a private local directory. Keep it outside
-source folders, cloud storage and repositories. The database is unencrypted.
-It uses a per-database secret and a file content digest to match exact inputs
-across runs. Re-encoding or changing metadata changes the ID. The extra file
-read is included in collection wall time. Metrics and event logs omit paths,
-raw errors, EXIF and image bytes. Treat exported data as private.
-
-Observations are batched every 25 photos and on completion. They include
-dimensions, input and result measurements, scores, review reasons and
-manual choices. Fast mode also includes confidence and grouping. Candidate stages include rendering and assessment.
-The CSV stages field stores elapsed seconds, process CPU seconds and end-of-stage
-RSS in MiB in that order. Stage RSS is a snapshot, not incremental memory use.
-Run CPU totals cover per-photo processing and can exclude database and startup
-work. A failed storage operation disables the affected recorder for that run.
-Interrupted or force-quit runs may be incomplete. Use fresh destinations for
-benchmarks since resumed jobs skip previously completed files.

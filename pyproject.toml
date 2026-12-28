@@ -1,7 +1,7 @@
 [project]
 name = "photospruce"
 version = "0.1.0"
-description = "Local photo enhancement on Apple Silicon"
+description = "Local photo enhancement in Python with an optional macOS interface"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -44,6 +44,10 @@ include = [
     "/photospruce/static/*.html",
     "/photospruce/static/*.svg",
     "/tests/**/*.py",
+    "/macos/build.py",
+    "/macos/Sources/*.swift",
+    "/branding/photospruce.png",
+    "/docs/benchmarks/fixtures/faded-before.png",
     "/Makefile",
     "/README.md",
     "/.python-version",
