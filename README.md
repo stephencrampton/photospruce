@@ -2,8 +2,8 @@
 
 # PhotoSpruce
 
-Enhance a photo or a whole folder locally. Compare the results with a
-draggable divider and keep your originals untouched. Works with JPEG, PNG,
+Enhance a photo or a whole folder locally. Compare the results side by side
+or with a draggable divider. Originals stay untouched. Works with JPEG, PNG,
 HEIC and HEIF.
 
 The Mac app is a thin SwiftUI wrapper. It handles file selection, progress
@@ -36,8 +36,11 @@ its own Python runtime.
    For a single photo, click **Enhance Photo**. For Apple Photos, export the
    photos to a regular folder first.
 4. **Compare.** Select a thumbnail or use the arrow keys as results arrive.
-   Drag across **Split** to compare, double-click a detail to zoom, or switch
-   between **Original** and **Enhanced**. **Show in Finder** reveals the saved file.
+   Choose **Side by Side** to see the original on the left and the result on
+   the right. Double-click a detail in either photo, pinch, or use the zoom
+   slider. Drag either zoomed photo to pan both together. Click **Fit** to see
+   both photos in full. In **Split**, drag the divider to compare the same
+   area. **Show in Finder** reveals the saved file.
 
 A folder named `Holiday` gets a sibling named `Holiday - Enhanced` with the
 same subfolders. A single `beach.jpg` gets a copy named `beach_enhanced.jpg`.

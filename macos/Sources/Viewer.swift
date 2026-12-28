@@ -85,7 +85,7 @@ struct Filmstrip: View {
     }
 }
 
-/// Both layers share a fitted rectangle and zoom anchor so the divider never shifts detail.
+/// Each photo has a single zoom and pan position shared by every comparison mode.
 struct Viewer: View {
     let photo: Photo
     let comparison: Comparison
@@ -94,20 +94,17 @@ struct Viewer: View {
     @State private var originalFailed = false
     @State private var resultFailed = false
     @State private var fraction = 0.5
-    @State private var zoom: UnitPoint?
+    @State private var zoom = PhotoZoom()
+    @GestureState private var drag: DragGesture.Value?
+    @GestureState private var pinch: MagnifyGesture.Value?
 
     var body: some View {
         ZStack {
             canvasColor
             if let before {
                 GeometryReader { area in
-                    let fit = min(area.size.width / CGFloat(before.width),
-                                  area.size.height / CGFloat(before.height))
-                    let size = CGSize(width: CGFloat(before.width) * fit, height: CGFloat(before.height) * fit)
-                    layers(before, size)
-                        .frame(width: size.width, height: size.height)
-                        .position(x: area.size.width / 2, y: area.size.height / 2)
-                }.padding(18)
+                    canvas(before, area.size)
+                }.padding(.horizontal, 18).padding(.vertical, 12)
             } else if !originalFailed {
                 ProgressView().controlSize(.small)
             }
@@ -134,59 +131,131 @@ struct Viewer: View {
         }
     }
 
-    private func layer(_ image: CGImage) -> some View {
-        Image(decorative: image, scale: 1)
-            .resizable()
-            .scaleEffect(zoom == nil ? 1 : 2.5, anchor: zoom ?? .center)
-            .clipped()
-    }
+    private func canvas(_ original: CGImage, _ area: CGSize) -> some View {
+        let paired = comparison == .sideBySide && after != nil
+        let split = comparison == .split && after != nil
+        let gap: CGFloat = 12
+        let pane = CGSize(width: max(1, paired ? (area.width - gap) / 2 : area.width),
+                          height: max(1, area.height - 40))
+        let ratio = min(pane.width / CGFloat(original.width), pane.height / CGFloat(original.height))
+        let fit = CGSize(width: CGFloat(original.width) * ratio, height: CGFloat(original.height) * ratio)
+        let visible = min(pane.width, fit.width * zoom.scale)
+        let divider = (pane.width - visible) / 2 + visible * fraction
+        func dividerFraction(_ value: DragGesture.Value) -> CGFloat? {
+            guard split else { return nil }
+            let onHandle = abs(value.startLocation.x - divider) <= 18
+            guard onHandle || zoom.scale == 1 else { return nil }
+            let delta = onHandle ? value.translation.width : value.location.x - divider
+            return min(1, max(0, fraction + delta / visible))
+        }
+        func magnified(_ value: MagnifyGesture.Value) -> PhotoZoom {
+            zoom.adjusted(fit: fit, pane: pane, scale: zoom.scale * value.magnification,
+                          at: value.startLocation)
+        }
+        func panned(_ value: DragGesture.Value) -> PhotoZoom {
+            zoom.adjusted(fit: fit, pane: pane, scale: zoom.scale, drag: value.translation)
+        }
+        let sliding = drag.flatMap(dividerFraction)
+        let current = pinch.map(magnified) ?? (sliding == nil ? drag.map(panned) : nil) ?? zoom
+        let width = min(pane.width, fit.width * current.scale)
+        let line = (pane.width - width) / 2 + width * (sliding ?? fraction)
 
-    private func layers(_ original: CGImage, _ size: CGSize) -> some View {
-        ZStack {
-            if let after, comparison != .original {
-                layer(after)
-                if comparison == .split {
-                    layer(original).mask(alignment: .leading) {
-                        Rectangle().frame(width: fraction * size.width)
-                    }
+        func layer(_ image: CGImage) -> some View {
+            Image(decorative: image, scale: 1).resizable()
+                .frame(width: fit.width * current.scale, height: fit.height * current.scale)
+                .offset(current.offset(fit: fit, pane: pane))
+                .frame(width: pane.width, height: pane.height).clipped()
+        }
+
+        func interactive<Content: View>(_ content: Content) -> some View {
+            content
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 2)
+                    .updating($drag) { value, state, _ in state = value }
+                    .onEnded { value in
+                        if let position = dividerFraction(value) {
+                            fraction = position
+                        } else {
+                            zoom = panned(value)
+                        }
+                    })
+                .simultaneousGesture(MagnifyGesture()
+                    .updating($pinch) { value, state, _ in state = value }
+                    .onEnded { zoom = magnified($0) })
+                .onTapGesture(count: 2) { point in
+                    zoom = zoom.scale > 1 ? PhotoZoom() : zoom.adjusted(fit: fit, pane: pane, scale: 2.5, at: point)
+                }
+                .help(split ? "Drag the divider to compare · Double-click to zoom"
+                            : "Double-click or pinch to zoom · Drag to pan")
+        }
+
+        let resultLabel = photo.unchanged ? "Unchanged" : "Enhanced"
+        return VStack(spacing: 12) {
+            if paired, let after {
+                HStack(spacing: gap) {
+                    interactive(layer(original).overlay(alignment: .topLeading) { badge("Original") })
+                    interactive(layer(after).overlay(alignment: .topLeading) { badge(resultLabel) })
+                }
+            } else if split, let after {
+                interactive(ZStack {
+                    layer(after)
+                    layer(original).mask(alignment: .leading) { Rectangle().frame(width: line) }
                     HStack {
                         badge("Original")
                         Spacer()
-                        badge(photo.unchanged ? "Unchanged" : "Enhanced")
-                    }.padding(12).frame(maxHeight: .infinity, alignment: .top)
-                    ZStack {
-                        Rectangle().fill(.white).frame(width: 2)
-                        Image(systemName: "chevron.left.chevron.right")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(canvasColor)
-                            .frame(width: 34, height: 34)
-                            .background(.white, in: Circle())
-                    }
-                    .shadow(radius: 4, y: 1)
-                    .position(x: fraction * size.width, y: size.height / 2)
-                    .accessibilityLabel("Original percentage")
-                    .accessibilityValue("\(Int(fraction * 100)) percent")
-                    .accessibilityAdjustableAction {
-                        fraction = min(1, max(0, fraction + ($0 == .increment ? 0.1 : -0.1)))
-                    }
-                }
+                        badge(resultLabel)
+                    }.frame(maxHeight: .infinity, alignment: .top)
+                    handle.position(x: line, y: pane.height / 2)
+                }.frame(width: pane.width, height: pane.height))
             } else {
-                layer(original)
+                interactive(layer(comparison == .enhanced ? after ?? original : original))
             }
+            zoomControls(fit: fit, pane: pane, scale: current.scale, paired: paired)
+                .frame(height: 28)
         }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 2).onChanged { drag in
-            guard comparison == .split, after != nil else { return }
-            fraction = min(1, max(0, drag.location.x / size.width))
-        })
-        .onTapGesture(count: 2) { point in
-            zoom = zoom == nil ? UnitPoint(x: point.x / size.width, y: point.y / size.height) : nil
+    }
+
+    private func zoomControls(fit: CGSize, pane: CGSize, scale: CGFloat, paired: Bool) -> some View {
+        func setScale(_ value: CGFloat) {
+            zoom = zoom.adjusted(fit: fit, pane: pane, scale: value)
         }
-        .help("Drag to compare · Double-click to zoom in or out")
+        return HStack(spacing: 12) {
+            if paired {
+                Label("Linked zoom", systemImage: "link")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Button { setScale(zoom.scale / 1.5) } label: {
+                Label("Zoom out", systemImage: "minus.magnifyingglass").labelStyle(.iconOnly)
+            }.keyboardShortcut("-").disabled(scale <= 1)
+            Slider(value: Binding(get: { scale }, set: setScale), in: PhotoZoom.range)
+                .frame(width: 140).controlSize(.small).accessibilityLabel("Zoom")
+            Button { setScale(zoom.scale * 1.5) } label: {
+                Label("Zoom in", systemImage: "plus.magnifyingglass").labelStyle(.iconOnly)
+            }.keyboardShortcut("=").disabled(scale >= PhotoZoom.range.upperBound)
+            Text(String(format: "%.1f×", scale)).monospacedDigit().frame(width: 38)
+            Button("Fit") { zoom = PhotoZoom() }.keyboardShortcut("0").disabled(scale <= 1)
+        }.buttonStyle(.borderless)
+    }
+
+    private var handle: some View {
+        ZStack {
+            Rectangle().fill(.white).frame(width: 2)
+            Image(systemName: "chevron.left.chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(canvasColor)
+                .frame(width: 34, height: 34)
+                .background(.white, in: Circle())
+        }
+        .shadow(radius: 4, y: 1)
+        .accessibilityLabel("Original percentage")
+        .accessibilityValue("\(Int(fraction * 100)) percent")
+        .accessibilityAdjustableAction {
+            fraction = min(1, max(0, fraction + ($0 == .increment ? 0.1 : -0.1)))
+        }
     }
 
     private func badge(_ title: String) -> some View {
         Text(title).font(.caption.weight(.medium)).padding(.horizontal, 9).padding(.vertical, 5)
-            .background(.black.opacity(0.62), in: Capsule())
+            .background(.black.opacity(0.62), in: Capsule()).padding(10)
     }
 }

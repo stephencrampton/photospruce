@@ -20,7 +20,7 @@ private struct Event: Decodable {
 }
 
 enum Comparison: String, CaseIterable {
-    case original = "Original", split = "Split", enhanced = "Enhanced"
+    case original = "Original", split = "Split", sideBySide = "Side by Side", enhanced = "Enhanced"
 }
 
 enum Correction: String, CaseIterable {
@@ -132,7 +132,7 @@ final class Session: ObservableObject {
 
     func enhance() {
         guard !busy, current != nil else { return }
-        comparison = .split
+        if comparison != .sideBySide { comparison = .split }
         start(enhance: true)
     }
 
