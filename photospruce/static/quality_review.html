@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file: data: blob:">
 <title>PhotoSpruce · Compare</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}
@@ -23,6 +23,7 @@ figcaption{padding:7px 10px;display:flex;align-items:center;justify-content:spac
 figcaption select{border-color:transparent;padding:4px;font-weight:600;background:transparent}
 .viewport{height:clamp(280px,calc(100dvh - 344px),82vh);position:relative;overflow:hidden;background:#0a0d0c;display:grid;place-items:center;touch-action:none;user-select:none}
 .viewport img{display:block;position:absolute;max-width:none;pointer-events:none}
+.viewport span{padding:16px;text-align:center}
 .zoom .viewport{cursor:grab}.zoom .viewport:active{cursor:grabbing}
 a{color:var(--muted);text-decoration:none;font-size:13px}a:hover{text-decoration:underline}
 .choice{margin-top:4px}.choice strong{margin-right:5px}#next{border-color:#6b897a}
@@ -46,6 +47,7 @@ footer{padding:12px 3%;border-top:1px solid var(--line);border-bottom:none}#comm
 </main>
 <footer><input id="comment" aria-label="Optional preference note" maxlength="600" placeholder="Optional note · What looks better or still needs work?"><button id="clear">Clear pick</button><button id="unrated">Next unrated</button></footer>
 <span class="small" role="status" id="notice"></span>
+<!--IMAGES-->
 <script>
 const {photos,labels}=/*COLLECTION*/;
 const el=id=>document.getElementById(id), panes=[...document.querySelectorAll('figure')];
@@ -82,13 +84,24 @@ function layout(){
   Object.assign(img.style,{width:w+'px',height:h+'px',left:start(area.clientWidth,w,x),top:start(area.clientHeight,h,y)});
  }
 }
+function photoURL(url){
+ if(!url.startsWith('#'))return url;
+ const data=el(url.slice(1));
+ const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(data.textContent):
+  Uint8Array.from(atob(data.textContent),c=>c.charCodeAt(0));
+ return URL.createObjectURL(new Blob([bytes],{type:data.type}));
+}
 function loadVersion(pane){
  const sel=pane.querySelector('select'),img=pane.querySelector('img'),url=current().urls[sel.selectedIndex];
- pane.querySelector('a').href=url; img.style.visibility='hidden';
- pane.querySelector('.viewport span').textContent='Loading…';
- img.onload=()=>{pane.querySelector('.viewport span').textContent='';img.style.visibility='visible';layout()};
- img.onerror=()=>{pane.querySelector('.viewport span').textContent='Use Open file or check the path.'};
- img.src=url;
+ const status=pane.querySelector('.viewport span'),link=pane.querySelector('a');
+ if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);
+ img.style.visibility='hidden';status.textContent='Loading…';
+ img.onload=()=>{status.textContent='';img.style.visibility='visible';layout()};
+ img.onerror=()=>{status.textContent=url.startsWith('#')?
+  'This browser could not display the embedded image. Try Open file.':
+  'Could not read '+current().name+'. Check that the folders are still beside the gallery. If access is denied, rebuild with spruce review --embed.'};
+ const src=photoURL(url);
+ link.href=src;img.src=src;
 }
 function show(i){
  pos=Math.max(0,Math.min(photos.length-1,i));

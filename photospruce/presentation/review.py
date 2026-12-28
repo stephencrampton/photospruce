@@ -1,19 +1,22 @@
 """Build an offline, non-destructive comparison of two Quality collections."""
 
 import argparse
+import base64
 import html
 import json
 import os
+import sqlite3
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import quote
 
-from ..constants import STATIC_DIR
+from ..constants import INPUTS, STATIC_DIR
 from ..orchestration.files import STATE, linked, scan
 from ..orchestration.queue import reviews
 
 
-def gallery(db, out):
+def gallery(db: sqlite3.Connection, out: Path) -> str:
     """Local static gallery. No server, embedded metadata, remote assets or JavaScript."""
     with tempfile.NamedTemporaryFile(
         mode="w",
@@ -42,12 +45,26 @@ def gallery(db, out):
     return page.name
 
 
-def build(source, conservative, aggressive, destination, previous=None, focus=None):
+def build(
+    source: Path,
+    conservative: Path,
+    aggressive: Path,
+    destination: Path,
+    previous: Path | None = None,
+    focus: dict[str, tuple[str, float, float]] | None = None,
+    *,
+    embed: bool = False,
+) -> int:
     """Optional focus maps relative POSIX names to (note, normalized x, normalized y)."""
     focus = focus or {}
     base = destination.parent.resolve()
+    embedded = {}
 
-    def url(path):
+    def url(path: Path) -> str:
+        if embed:
+            key = f"photo-{len(embedded)}"
+            embedded[key] = path
+            return "#" + key
         try:
             return quote(Path(os.path.relpath(path.resolve(), base)).as_posix(), safe="/")
         except ValueError:
@@ -85,12 +102,29 @@ def build(source, conservative, aggressive, destination, previous=None, focus=No
     rows.sort(key=lambda r: (order.get(r["name"], len(order)), r["name"]))
     data = json.dumps(dict(labels=labels, photos=rows), ensure_ascii=True).replace("<", "\\u003c")
     template = (STATIC_DIR / "quality_review.html").read_text(encoding="utf-8")
-    with destination.open("x", encoding="utf-8") as page:
-        page.write(template.replace("/*COLLECTION*/", data))
+    header, body = template.split("<!--IMAGES-->")
+    page = open(destination, "x", encoding="utf-8", opener=_private_file)
+    try:
+        with page:
+            page.write(header)
+            # Keep image bytes out of the JS source. Only decode the two visible versions.
+            for key, path in embedded.items():
+                mime = "image/" + INPUTS[path.suffix.lower()].lower()
+                page.write(f'<script type="{mime}" id="{key}">')
+                page.write(base64.b64encode(path.read_bytes()).decode("ascii"))
+                page.write("</script>\n")
+            page.write(body.replace("/*COLLECTION*/", data))
+    except (OSError, KeyboardInterrupt):
+        destination.unlink(missing_ok=True)
+        raise
     return len(rows)
 
 
-def main(argv=None):
+def _private_file(path: str, flags: int) -> int:
+    return os.open(path, flags, 0o600)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Build a local comparison page for the two Quality output folders."""
     parser = argparse.ArgumentParser(
         prog="spruce review",
@@ -100,10 +134,16 @@ def main(argv=None):
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--conservative", type=Path)
     parser.add_argument("--aggressive", type=Path)
+    parser.add_argument(
+        "--embed",
+        action="store_true",
+        help="Include full photo files in a standalone HTML gallery.",
+    )
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args(argv)
     source = args.source.absolute()
-    output = args.output or source.with_name("PhotoSpruce-review-" + source.name + ".html")
+    suffix = "-embedded.html" if args.embed else ".html"
+    output = args.output or source.with_name("PhotoSpruce-review-" + source.name + suffix)
     try:
         count = build(
             source,
@@ -111,8 +151,11 @@ def main(argv=None):
             args.aggressive or source.with_name(source.name + "-enhanced-aggressive"),
             output,
             args.previous,
+            embed=args.embed,
         )
         print(f"{count} comparisons in {output}")
+    except FileExistsError:
+        parser.exit(1, f"PhotoSpruce: {output} already exists. Open it or use -o for a new file.\n")
     except (OSError, ValueError) as exc:
         parser.exit(1, f"PhotoSpruce: {exc}\n")
     return 0

@@ -232,6 +232,21 @@ linked file separately if necessary. Export your picks before closing the
 page. The JSON contains filenames, preferences and notes, and can be imported
 in the same gallery. It does not replace photos or train a model.
 
+If the browser shows a blank image or `ERR_ACCESS_DENIED`, create a
+self-contained gallery. For example, on macOS run these commands from
+the repository root.
+
+```sh
+uv run spruce review examples --embed
+open PhotoSpruce-review-examples-embedded.html
+```
+
+The embedded gallery includes full copies of the photos and their metadata.
+Keep it private and allow extra disk space. The original linked gallery stays
+in place. To carry over ratings, use **Export picks** in the original gallery
+and **Import picks** in the embedded one. Use `-o` to choose a new filename
+when rebuilding.
+
 Use `--mode fast` for faster preset selection and camera shoot reuse. This retains
 the old sibling destination `Family Photos - Enhanced`. Repeat the same options
 when resuming jobs or inspecting their queues. The single-image command has
