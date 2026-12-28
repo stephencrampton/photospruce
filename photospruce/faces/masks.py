@@ -18,7 +18,7 @@ def face_mask(image: Image.Image) -> Image.Image:
     return mask.filter(ImageFilter.GaussianBlur(max(small.size) / 90)).resize(image.size)
 
 
-def regional_mask(shape, boxes):
+def regional_mask(shape: tuple[int, int], boxes: list[tuple[int, int, int, int]]) -> np.ndarray:
     """Feather the face boxes detected on the overview into a floating-point mask."""
     mask = np.zeros(shape, np.float32)
     for x, y, w, h in boxes:

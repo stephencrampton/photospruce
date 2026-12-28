@@ -14,29 +14,29 @@ from .constants import MIB
 BACKUPS = 3
 
 
-def now():
+def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Journal(RotatingFileHandler):
     """Serialize rotation across processes and release the file after each write."""
 
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         with FileLock(str(data_directory() / "events.lock"), timeout=0.2):
             super().emit(record)
             if self.stream:
                 self.stream.close()
                 self.stream = None
 
-    def handleError(self, record):
+    def handleError(self, record: logging.LogRecord) -> None:
         raise OSError("Log unavailable")
 
 
-def warn(what):
+def warn(what: str) -> None:
     print(f"PhotoSpruce {what} unavailable. Continuing without it.", file=sys.stderr)
 
 
-def open_journal(level):
+def open_journal(level: str) -> Journal | None:
     """Open an optional event sink. An unavailable log must never stop a job."""
     if level == "off":
         return None
@@ -53,9 +53,11 @@ def open_journal(level):
         return None
 
 
-def event(handler, run_id, level, name, **fields):
+def event(
+    handler: Journal | None, run_id: int | None, level: str, name: str, **fields: object
+) -> None:
     """Write a structured event, disabling this handler after an I/O failure."""
-    if handler is None or logging.getLevelName(level) < handler.level:
+    if handler is None or logging.getLevelNamesMapping()[level] < handler.level:
         return
     try:
         message = json.dumps(dict(time=now(), level=level, event=name, run=run_id, **fields))
@@ -66,7 +68,13 @@ def event(handler, run_id, level, name, **fields):
         warn("logging")
 
 
-def decision(handler, run_id, ordinal, status, report):
+def decision(
+    handler: Journal | None,
+    run_id: int | None,
+    ordinal: int,
+    status: str,
+    report: dict[str, object],
+) -> None:
     """Log only the outcome, method and ordinal of a photo."""
     if status == "failed":
         event(handler, run_id, "ERROR", "failed", ordinal=ordinal)
@@ -84,7 +92,7 @@ def decision(handler, run_id, ordinal, status, report):
         )
 
 
-def clear():
+def clear() -> None:
     """Delete the event journal and its rotated files when clearing history."""
     for index in range(BACKUPS + 1):
         suffix = f".{index}" if index else ""

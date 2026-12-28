@@ -1,5 +1,7 @@
 """Collect optional per-run history and measure process and stage costs."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import platform
@@ -7,20 +9,28 @@ import sqlite3
 import sys
 import threading
 import time
+from argparse import Namespace
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import psutil
 
 from . import db, logging
 from .constants import MIB
 
-_active = ContextVar("stage_samples", default=None)
+if TYPE_CHECKING:
+    from .orchestration.resources import Resources
+
+StageSamples = dict[str, list[float | None]]
+_active: ContextVar[StageSamples | None] = ContextVar("stage_samples", default=None)
 
 
-def rss():
+def rss() -> float | None:
     try:
         return psutil.Process().memory_info().rss / MIB
     except (psutil.Error, OSError):
@@ -28,7 +38,7 @@ def rss():
 
 
 @contextmanager
-def stage(name):
+def stage(name: str) -> Generator[None, None, None]:
     """Time a named step inside measure(). Outside a measured run this is a no-op."""
     samples = _active.get()
     if samples is None:
@@ -43,9 +53,9 @@ def stage(name):
 
 
 @contextmanager
-def measure(run):
+def measure(run: Run) -> Generator[StageSamples, None, None]:
     """Scope stage samples to one photo, even when processing fails."""
-    samples = {}
+    samples: StageSamples = {}
     token = _active.set(samples if run.connection else None)
     try:
         yield samples
@@ -67,7 +77,7 @@ class Run:
     finished: bool = False
 
 
-def disable(run):
+def disable(run: Run) -> None:
     if run.connection:
         run.connection.close()
         run.connection = None
@@ -75,7 +85,7 @@ def disable(run):
 
 
 @contextmanager
-def session(args):
+def session(args: Namespace) -> Generator[Run, None, None]:
     """Own the log and database for a run. Record interruption on early exit."""
     run = Run(logging.open_journal(args.log_level))
     try:
@@ -105,7 +115,7 @@ def session(args):
             run.handler.close()
 
 
-def observation_detail(report, manual):
+def observation_detail(report: dict[str, Any], manual: bool) -> dict[str, Any]:
     """Allow only selected measurements and model names into persistent history."""
     detail = {
         k: report[k]
@@ -136,7 +146,9 @@ def observation_detail(report, manual):
     return detail
 
 
-def record(run, source, status, report, manual, samples):
+def record(
+    run: Run, source: Path, status: str, report: dict[str, Any], manual: bool, samples: StageSamples
+) -> None:
     """Buffer a photo outcome using a local ID so history never needs the path."""
     run.ordinal += 1
     logging.decision(run.handler, run.id, run.ordinal, status, report)
@@ -166,14 +178,16 @@ def record(run, source, status, report, manual, samples):
         disable(run)
 
 
-def flush(run):
+def flush(run: Run) -> None:
+    if run.connection is None:
+        return
     db.save_observations(run.connection, run.pending)
     run.pending.clear()
 
 
-def finish(run, status, hardware, totals):
+def finish(run: Run, status: str, hardware: Resources | None, totals: dict[str, float]) -> None:
     """Commit the last batch and record run totals before closing the session."""
-    if run.connection:
+    if run.connection and run.id is not None:
         try:
             flush(run)
             keys = ("cores", "threads", "total_mb", "gpu", "name", "cached")
@@ -188,7 +202,7 @@ def finish(run, status, hardware, totals):
 
 
 @contextmanager
-def process_usage():
+def process_usage() -> Generator[dict[str, float], None, None]:
     """Yield a dict filled on exit with elapsed time, process-tree CPU and sampled peak RSS."""
     start = time.perf_counter()
     process = psutil.Process()
@@ -197,7 +211,7 @@ def process_usage():
     peak = 0
     stop = threading.Event()
 
-    def sample():
+    def sample() -> None:
         nonlocal peak
         rss = 0
         try:
@@ -211,7 +225,7 @@ def process_usage():
             pass
         peak = max(peak, rss)
 
-    def monitor():
+    def monitor() -> None:
         while not stop.wait(0.15):
             sample()
 

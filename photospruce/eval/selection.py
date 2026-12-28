@@ -10,16 +10,16 @@ from PIL import Image
 from ..color import balance as color_balance
 from ..faces import face_mask
 from ..image.sheets import sheet
-from ..methods import render_fast, render_samples
+from ..methods import Denoiser, render_fast, render_samples
 from ..metrics import stage
 from . import shoots
-from .features import features, samples
+from .features import Features, features, samples
 
 
-def gain(before, after, reference, result):
+def gain(before: Features, after: Features, reference: Image.Image, result: Image.Image) -> float:
     """Reward correction of deficits only. Penalise clipping, lost edges and drift."""
 
-    def exposure(v):
+    def exposure(v: float) -> float:
         return max(0, 85 - v, v - 180)
 
     tone = exposure(before.light) - exposure(after.light)
@@ -44,7 +44,9 @@ def gain(before, after, reference, result):
     )
 
 
-def candidate_methods(before, portrait, allow_model, balance):
+def candidate_methods(
+    before: Features, portrait: bool, allow_model: bool, balance: color_balance.Balance | None
+) -> list[str]:
     """Choose plausible Fast edits, preserving their tie-breaking order."""
     noisy = before.noise >= 5
     methods = ["natural"]
@@ -76,11 +78,18 @@ class Ranking:
     runner: str
 
     @property
-    def margin(self):
+    def margin(self) -> float:
         return self.scores[self.winner] - self.scores[self.runner]
 
 
-def review_signals(before, after, measured, choice, ranking, balance):
+def review_signals(
+    before: Features,
+    after: Features,
+    measured: float,
+    choice: str,
+    ranking: Ranking,
+    balance: color_balance.Balance | None,
+) -> tuple[list[str], float, int]:
     """Identify risky changes and near ties that are visible in the previews."""
     margin = ranking.margin
     drift = abs(measured - ranking.scores[choice])
@@ -119,7 +128,12 @@ def review_signals(before, after, measured, choice, ranking, balance):
     return reasons, round(difference, 2), round(100 * confidence)
 
 
-def assess(before, original, trial, balance):
+def assess(
+    before: Features,
+    original: Image.Image,
+    trial: list[Image.Image],
+    balance: color_balance.Balance | None,
+) -> tuple[Features, float]:
     """Score a candidate preview or a full-size result against the same reference."""
     after = features(trial)
     value = gain(before, after, original, trial[0])
@@ -128,13 +142,23 @@ def assess(before, original, trial, balance):
     return after, round(value, 3)
 
 
-def rank_candidates(parts, before, methods, worker, levels, balance, *, forced, prediction):
+def rank_candidates(
+    parts: list[Image.Image],
+    before: Features,
+    methods: list[str],
+    worker: Denoiser | None,
+    levels: list[int],
+    balance: color_balance.Balance | None,
+    *,
+    forced: str | None,
+    prediction: shoots.Group | None,
+) -> tuple[Ranking, bool]:
     """Test the shoot prediction first and reopen the ranking if its gain drifts."""
     previews = {"original": parts[0]}
     scores = {"original": 0.0}
     errors = {}
 
-    def evaluate(method):
+    def evaluate(method: str) -> None:
         try:
             with stage("candidate." + method):
                 trial = render_samples(parts, method, worker, levels, balance)
@@ -158,12 +182,18 @@ def rank_candidates(parts, before, methods, worker, levels, balance, *, forced, 
         for method in methods:
             if method not in scores and method not in errors:
                 evaluate(method)
-    ranked = sorted(scores, key=scores.get, reverse=True)
+    ranked = sorted(scores, key=scores.__getitem__, reverse=True)
     winner, runner = (ranked + ["original"])[:2]
     return Ranking(scores, previews, errors, winner, runner), shortcut
 
 
-def select(image, worker, cohort, forced=None, kind=None):
+def select(
+    image: Image.Image,
+    worker: Denoiser | None,
+    cohort: dict[int, shoots.Group] | None,
+    forced: str | None = None,
+    kind: str | None = None,
+) -> tuple[Image.Image, dict[str, object], Image.Image | None]:
     """Return the chosen image, decision report and optional review sheet.
 
     Pass a per-run cohort dictionary to reuse shoot decisions or None for independent trials.
@@ -259,7 +289,7 @@ def select(image, worker, cohort, forced=None, kind=None):
         choice = "original"
         report["after"] = vars(before)
         target = render_fast(image, choice, worker, levels, balance)
-    if sample is not None:
+    if cohort is not None and sample is not None:
         reliable = not review and choice != "original" and measured >= 1 and margin >= 1
         shoots.learn(cohort, sample, group, choice, measured, reliable, shortcut)
     report.update(

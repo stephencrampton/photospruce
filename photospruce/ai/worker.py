@@ -1,18 +1,25 @@
 """Lazy, isolated SCUNet worker shared by preview and full-size inference."""
 
+from __future__ import annotations
+
 import multiprocessing as mp
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from multiprocessing.pool import Pool
+from typing import TYPE_CHECKING
 
 from ..config import DEFAULT_TIMEOUT
 from ..constants import MIB
 from .inference import gpu_lock
 
+if TYPE_CHECKING:
+    from PIL import Image
+    from spandrel import ImageModelDescriptor
+
 
 @lru_cache(maxsize=1)
-def load():
+def load() -> tuple[ImageModelDescriptor, str]:
     """Cache one model in the worker process. Collection jobs only use local weights."""
     import torch
 
@@ -27,7 +34,7 @@ def load():
     return load_model(device), device
 
 
-def infer(image):
+def infer(image: Image.Image) -> tuple[Image.Image, dict[str, float]]:
     """Run in the child process and return the denoised image and GPU statistics."""
     import torch
 
@@ -55,13 +62,13 @@ class Worker:
     pool: Pool | None = None
     calls: list[dict] = field(default_factory=list)
 
-    def close(self):
+    def close(self) -> None:
         if self.pool is not None:
             self.pool.terminate()
             self.pool.join()
             self.pool = None
 
-    def __call__(self, image):
+    def __call__(self, image: Image.Image) -> Image.Image:
         """Start the child on demand and discard it after an error or timeout."""
         start = time.perf_counter()
         try:
@@ -75,5 +82,5 @@ class Worker:
         self.calls.append(dict(seconds=round(time.perf_counter() - start, 4), **stats))
         return result
 
-    def begin(self):
+    def begin(self) -> None:
         self.calls = []

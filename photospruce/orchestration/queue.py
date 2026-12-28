@@ -1,17 +1,24 @@
 """Durable job state, pending paths and per-photo reports for one destination."""
 
+from __future__ import annotations
+
 import json
 import sqlite3
 import time
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import closing, contextmanager
 from itertools import islice
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .files import linked, scan
 
+if TYPE_CHECKING:
+    from ..ai.worker import Worker
+
 
 @contextmanager
-def connect(folder, root, *, create):
+def connect(folder: Path, root: Path, *, create: bool) -> Generator[sqlite3.Connection, None, None]:
     """Open the queue for this source, refusing links or a missing job for control actions."""
     file = folder / "queue.sqlite"
     if linked(folder) or linked(file) or linked(folder / "worker.lock"):
@@ -25,7 +32,7 @@ def connect(folder, root, *, create):
         yield db
 
 
-def initialise(db, root):
+def initialise(db: sqlite3.Connection, root: Path) -> None:
     db.executescript("""
         CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY, root TEXT, state TEXT);
         CREATE TABLE IF NOT EXISTS queue (path TEXT PRIMARY KEY);
@@ -39,18 +46,20 @@ def initialise(db, root):
     db.commit()
 
 
-def state(db, value=None):
+def state(db: sqlite3.Connection, value: str | None = None) -> str:
     if value:
         with db:
             db.execute("UPDATE job SET state=?", (value,))
     return db.execute("SELECT state FROM job").fetchone()[0]
 
 
-def summary(db):
+def summary(db: sqlite3.Connection) -> dict[str, int]:
     return dict(db.execute("SELECT status,count(*) FROM photos GROUP BY status"))
 
 
-def inventory(db, root, worker, only):
+def inventory(
+    db: sqlite3.Connection, root: Path, worker: Worker, only: str | None
+) -> Iterator[Path]:
     """Rebuild the queue from disk, then yield paths until cancellation or completion."""
     # Keep the pending list on disk. A restart reconciles it with the filesystem.
     with db:
@@ -79,7 +88,7 @@ def inventory(db, root, worker, only):
             yield Path(row[0])
 
 
-def checkpoint(db, worker):
+def checkpoint(db: sqlite3.Connection, worker: Worker) -> bool:
     """Release the GPU on pause and resume when another process updates job state."""
     current = state(db)
     while current == "paused":
@@ -89,7 +98,7 @@ def checkpoint(db, worker):
     return current == "running"
 
 
-def control(db, action):
+def control(db: sqlite3.Connection, action: str) -> dict[str, object]:
     """Apply a pause, resume or cancel request and return the current queue counts."""
     desired = {"pause": "paused", "resume": "running", "cancel": "cancelled"}
     if action in desired and state(db) in ("running", "paused"):
@@ -98,7 +107,7 @@ def control(db, action):
     return dict(state=state(db), queue=summary(db), remaining=remaining)
 
 
-def prepare(db, recipe, choose):
+def prepare(db: sqlite3.Connection, recipe: str, choose: Sequence[str] | None) -> None:
     """Check the previous recipe before accepting any manual review choice."""
     previous = db.execute(
         "SELECT fingerprint FROM photos WHERE fingerprint IS NOT NULL LIMIT 1"
@@ -116,11 +125,11 @@ def prepare(db, recipe, choose):
             db.execute("UPDATE photos SET choice=? WHERE path=?", (method, key))
 
 
-def photo(db, key):
+def photo(db: sqlite3.Connection, key: str) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM photos WHERE path=?", (key,)).fetchone()
 
 
-def start_photo(db, key, fingerprint, choice):
+def start_photo(db: sqlite3.Connection, key: str, fingerprint: str, choice: str | None) -> None:
     with db:
         db.execute(
             "INSERT OR REPLACE INTO photos VALUES(?,?,'running',NULL,NULL,'{}',?)",
@@ -128,12 +137,21 @@ def start_photo(db, key, fingerprint, choice):
         )
 
 
-def skip(db, key):
+def skip(db: sqlite3.Connection, key: str) -> None:
     with db:
         db.execute("DELETE FROM queue WHERE path=?", (key,))
 
 
-def finish_photo(db, key, fingerprint, status, output, output_sig, report, choice):
+def finish_photo(
+    db: sqlite3.Connection,
+    key: str,
+    fingerprint: str | None,
+    status: str,
+    output: str | None,
+    output_sig: str | None,
+    report: dict[str, object],
+    choice: str | None,
+) -> None:
     """Save the outcome and remove its pending path in a single transaction."""
     with db:
         db.execute("DELETE FROM queue WHERE path=?", (key,))
@@ -143,17 +161,17 @@ def finish_photo(db, key, fingerprint, status, output, output_sig, report, choic
         )
 
 
-def finish(db):
+def finish(db: sqlite3.Connection) -> str:
     with db:
         db.execute("UPDATE job SET state='finished' WHERE state!='cancelled'")
     return state(db)
 
 
-def reviews(db):
+def reviews(db: sqlite3.Connection) -> sqlite3.Cursor:
     return db.execute("SELECT * FROM photos WHERE status='review' ORDER BY path")
 
 
-def reports(db):
+def reports(db: sqlite3.Connection) -> Iterator[dict[str, object]]:
     for row in db.execute("SELECT * FROM photos ORDER BY path"):
         yield dict(
             path=row["path"],

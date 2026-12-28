@@ -6,26 +6,30 @@ import json
 import sqlite3
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 from . import db as storage
 from . import logging
 
 
-def table(headers, rows):
-    def line(cols):
+def table(headers: Collection[str], rows: Iterable[Iterable[object]]) -> str:
+    def line(cols: Iterable[object]) -> str:
         return "| " + " | ".join(str(x).replace("|", "\\|").replace("\n", " ") for x in cols) + " |"
 
     return "\n".join([line(headers), line(["---"] * len(headers)), *map(line, rows)]) + "\n\n"
 
 
-def observations(db, run):
+def observations(
+    db: sqlite3.Connection, run: int
+) -> Iterator[tuple[sqlite3.Row, dict[str, Any], dict[str, list[float | None]]]]:
     for row in storage.observations(db, run):
         yield row, json.loads(row["detail"]), json.loads(row["stages"])
 
 
-def summary(db, run):
+def summary(db: sqlite3.Connection, run: sqlite3.Row) -> dict[str, object]:
     counts = Counter()
     signals = []
     for photo, d, _ in observations(db, run["id"]):
@@ -55,7 +59,7 @@ def summary(db, run):
     }
 
 
-def bottlenecks(db, run):
+def bottlenecks(db: sqlite3.Connection, run: int) -> str:
     data = defaultdict(list)
     for _, _, samples in observations(db, run):
         for name, value in samples.items():
@@ -73,12 +77,12 @@ def bottlenecks(db, run):
                 max((round(x, 1) for x in rss if x is not None), default="—"),
             ]
         )
-    rows.sort(key=lambda row: -row[2])
+    rows.sort(key=lambda row: row[2], reverse=True)
     return table(["Stage", "Calls", "Wall s", "CPU s", "Mean ms", "Max end RSS MiB"], rows)
 
 
-def compare(db, a, b):
-    def choices(run):
+def compare(db: sqlite3.Connection, a: int, b: int) -> str:
+    def choices(run: int) -> dict[str, list[tuple[str | None, str, float | None]]]:
         result = defaultdict(list)
         for r, d, _ in observations(db, run):
             if r["image"]:
@@ -92,7 +96,7 @@ def compare(db, a, b):
     return f"Matched {len(pairs)} successful inputs by local ID. Method changes {edits}. Review status changes {flags}. Unmatched observations {sum(map(len, x.values())) + sum(map(len, y.values())) - 2 * len(pairs)}. Duplicate inputs are paired in processing order. These comparisons do not verify output bytes.\n\n"
 
 
-def measurements(edits):
+def measurements(edits: list[dict[str, Any]]) -> str:
     """Summarize native Quality diagnostics or Fast features, including older histories."""
     if not edits:
         return ""
@@ -112,7 +116,7 @@ def measurements(edits):
     return table(["Edited photos only", "Mean input", "Mean before encoding"], rows)
 
 
-def report(db, run=None, baseline=None):
+def report(db: sqlite3.Connection, run: int | None = None, baseline: int | None = None) -> str:
     """Build a Markdown report, optionally matching photos to a baseline run."""
     current = storage.load_run(db, run)
     runs = [current] if baseline is None else [storage.load_run(db, baseline), current]
@@ -142,7 +146,7 @@ def report(db, run=None, baseline=None):
     )
 
 
-def main(argv, markdown=False):
+def main(argv: Sequence[str], markdown: bool = False) -> int:
     """Handle metrics commands and optional Markdown output from spruce report."""
     parser = argparse.ArgumentParser(prog="spruce report" if markdown else "spruce metrics")
     if markdown:

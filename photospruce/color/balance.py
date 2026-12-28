@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 
-def bands(preview):
+def bands(preview: Image.Image) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     # Subsample for robust statistics without processing a full scan.
     rgb = np.asarray(preview)
     step = max(1, max(preview.size) // 128)
@@ -27,14 +27,14 @@ class Balance:
     shifts: np.ndarray
     original: np.ndarray
 
-    def improvement(self, preview):
+    def improvement(self, preview: Image.Image) -> float:
         # Only reward reduced residual on axes where the original had evidence.
         """Measure how much of the original cast disappeared in a corrected preview."""
         current = bands(preview)[1]
         delta = (np.abs(self.original) - np.abs(current)) * (self.shifts != 0)
         return float(np.mean(delta.sum(axis=1)))
 
-    def apply(self, image):
+    def apply(self, image: Image.Image) -> Image.Image:
         """Apply the estimated luminance-dependent shifts to a crop or the full image."""
         lab = cv2.cvtColor(np.asarray(image.convert("RGB")), cv2.COLOR_RGB2LAB)
         for axis in range(2):
@@ -46,7 +46,7 @@ class Balance:
         return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
 
 
-def estimate(preview):
+def estimate(preview: Image.Image) -> Balance | None:
     """Return a reusable correction for a persistent scan cast, or None if uncertain."""
     cuts, medians, chroma = bands(preview)
     if cuts[-1] - cuts[0] < 45 or min(np.diff(cuts)) < 2:

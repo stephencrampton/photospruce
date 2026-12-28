@@ -54,7 +54,7 @@ def compare_models(
     title = ImageFont.load_default(size=23)
     caption = ImageFont.load_default(size=17)
 
-    def column(index, label, image, detail):
+    def column(index: int, label: str, image: Image.Image | None, detail: str) -> None:
         left = 16 + index * (width + 16)
         draw.text((left, 14), label, font=title, fill="#ffffff")
         draw.text((left, 45), detail, font=caption, fill="#acd5c5")

@@ -3,7 +3,10 @@
 import os
 import shutil
 import tempfile
+from argparse import Namespace
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import NoReturn
 
 from ..constants import GENERATED_SUFFIXES, INPUTS
 
@@ -11,14 +14,14 @@ STATE = ".photospruce"
 PACKAGES = (".photoslibrary", ".photolibrary", ".aplibrary", ".app", ".bundle", ".framework")
 
 
-def linked(path):
+def linked(path: Path) -> bool:
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
 
 
-def scan(root, *, recursive=True):
+def scan(root: Path, *, recursive: bool = True) -> Iterator[Path]:
     """Yield relative photo paths in stable order, skipping links and managed folders."""
 
-    def fail(exc):
+    def fail(exc: OSError) -> NoReturn:
         raise exc
 
     for folder, dirs, names in os.walk(root, onerror=fail):
@@ -45,12 +48,12 @@ def scan(root, *, recursive=True):
                 yield p.relative_to(root)
 
 
-def signature(path):
+def signature(path: Path) -> str:
     stat = path.stat()
     return f"{stat.st_size}:{stat.st_mtime_ns}"
 
 
-def destination(root, relative):
+def destination(root: Path, relative: Path) -> Path:
     """Create the output subdirectories while checking every component for links."""
     path = root
     for part in relative.parent.parts:
@@ -61,7 +64,7 @@ def destination(root, relative):
     return path / relative.name
 
 
-def publish(path, writer):
+def publish(path: Path, writer: Callable[[Path], None]) -> None:
     """Publish only complete files, without replacing existing destinations."""
     with tempfile.TemporaryDirectory(dir=path.parent, prefix=".spruce-") as folder:
         staged = Path(folder) / path.name
@@ -82,7 +85,7 @@ def publish(path, writer):
                     raise
 
 
-def roots(args):
+def roots(args: Namespace) -> tuple[Path, Path]:
     """Resolve disjoint source and output trees before creating any job files."""
     root = args.source.resolve(strict=True)
     if (

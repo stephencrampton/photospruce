@@ -1,11 +1,18 @@
 """Isolated worker for the official SCUNet real-colour PSNR denoiser."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from PIL import Image
+
+if TYPE_CHECKING:
+    from spandrel import ImageModelDescriptor
+
 
 FILENAME = "scunet_color_real_psnr.pth"
 URL = f"https://github.com/cszn/KAIR/releases/download/v1.0/{FILENAME}"
@@ -35,7 +42,7 @@ def weights() -> Path:
     return path
 
 
-def load_model(device):
+def load_model(device: str) -> ImageModelDescriptor:
     """Load verified weights onto the chosen device inside an inference process."""
     import torch
     from spandrel.architectures.SCUNet import SCUNetArch
@@ -44,7 +51,7 @@ def load_model(device):
     return SCUNetArch().load(state).eval().to(device)
 
 
-def denoise(image: Image.Image, model, device: str, tile: int) -> Image.Image:
+def denoise(image: Image.Image, model: ImageModelDescriptor, device: str, tile: int) -> Image.Image:
     """Denoise an RGB image in overlapping tiles with a loaded SCUNet model."""
     import torch
 
@@ -66,7 +73,7 @@ def denoise(image: Image.Image, model, device: str, tile: int) -> Image.Image:
     return output
 
 
-def accelerator():
+def accelerator() -> str:
     import torch
 
     if torch.cuda.is_available():
@@ -74,7 +81,7 @@ def accelerator():
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
-def main():
+def main() -> None:
     """Process a single file or the PNGs staged by a batch job."""
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)

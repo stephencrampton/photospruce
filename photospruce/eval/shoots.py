@@ -5,6 +5,9 @@ from datetime import datetime
 
 import cv2
 import numpy as np
+from PIL import Image
+
+from .features import Features
 
 MAX_GROUPS = 64
 RECHECK = 8
@@ -24,7 +27,7 @@ EDITORS = (
 )
 
 
-def capture(image):
+def capture(image: Image.Image) -> tuple[tuple[str, ...] | None, datetime | None]:
     """Only DateTimeOriginal is evidence. A scan date or export date isn't capture time."""
     try:
         tags = image.getexif()
@@ -53,10 +56,12 @@ class Profile:
     colors: np.ndarray
 
 
-def profile(image, preview, before, methods, kind):
+def profile(
+    image: Image.Image, preview: Image.Image, before: Features, methods: list[str], kind: str | None
+) -> Profile | None:
     """Only build a visual profile when the camera and capture time are reliable."""
     camera, stamp = capture(image)
-    if stamp is None:
+    if camera is None or stamp is None:
         return None
     # Normalise each feature by its maximum allowed difference.
     visual = np.array(
@@ -86,7 +91,7 @@ class Group:
     reused: int = 0
 
 
-def match(groups, sample):
+def match(groups: dict[int, Group], sample: Profile) -> Group | None:
     """Find the closest visually similar frame from the same half-hour shoot."""
     best = None
     best_distance = float("inf")
@@ -105,7 +110,15 @@ def match(groups, sample):
     return best
 
 
-def learn(groups, sample, group, method, score, reliable, shortcut):
+def learn(
+    groups: dict[int, Group],
+    sample: Profile,
+    group: Group | None,
+    method: str,
+    score: float,
+    reliable: bool,
+    shortcut: bool,
+) -> None:
     """Update this run’s groups after validation, dropping unreliable matches."""
     if group and (not reliable or method != group.method):
         del groups[id(group)]

@@ -6,7 +6,7 @@ from ..constants import MIB
 from .scunet import accelerator
 
 
-def probe():
+def probe() -> tuple[str, str | None, int | None]:
     """Return the device type, display name and available dedicated memory in MiB."""
     import torch
 

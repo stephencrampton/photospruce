@@ -1,9 +1,10 @@
 """Route PhotoSpruce commands without loading the viewer or models at startup."""
 
 import sys
+from collections.abc import Sequence
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Run a command with arguments excluding the program name and return its exit code."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("metrics", "report"):

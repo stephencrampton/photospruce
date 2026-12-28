@@ -2,6 +2,7 @@
 
 import sys
 import tempfile
+from argparse import Namespace
 from pathlib import Path
 
 import cv2
@@ -18,7 +19,7 @@ from ..methods import AI_PRESETS, checkpoint, finish, prepare, validate
 ERRORS = (OSError, ValueError, RuntimeError, Image.DecompressionBombError, SyntaxError, cv2.error)
 
 
-def sources(args):
+def sources(args: Namespace) -> list[Path]:
     """List a single input or the supported, non-generated files in a batch folder."""
     if not args.batch:
         return [args.image]
@@ -36,13 +37,15 @@ def sources(args):
     return files
 
 
-def report(output, comparisons):
+def report(output: Path, comparisons: tuple[float, ...]) -> None:
     print(output)
     if comparisons:
         print(comparison_path(output))
 
 
-def run_group(jobs, args, preset, comparisons):
+def run_group(
+    jobs: list[tuple[Path, Path]], args: Namespace, preset: str, comparisons: tuple[float, ...]
+) -> int:
     """Stage individually decoded photos, then load one model per group."""
     failures = 0
     with tempfile.TemporaryDirectory(prefix="photo-batch-") as directory:
@@ -89,7 +92,7 @@ def run_group(jobs, args, preset, comparisons):
     return failures
 
 
-def describe(source, output, preset, args):
+def describe(source: Path, output: Path, preset: str, args: Namespace) -> None:
     """Inspect the requested input and destination without running any model."""
     photo = load_photo(source, args.preview)
     stats = analyze(photo)
@@ -101,7 +104,7 @@ def describe(source, output, preset, args):
     )
 
 
-def compare(source, output, args):
+def compare(source: Path, output: Path, args: Namespace) -> int:
     """Report each available model result and count a partial failure once."""
     results = compare_models(
         load_photo(source, args.preview),
@@ -117,7 +120,7 @@ def compare(source, output, args):
     return int(bool(results.errors))
 
 
-def run(args) -> int:
+def run(args: Namespace) -> int:
     """Process files independently, grouping up to four AI inputs per subprocess."""
     model = args.preset or args.model
     comparisons = tuple(args.strengths or ([args.strength] if args.compare else []))

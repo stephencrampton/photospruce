@@ -23,7 +23,7 @@ class Resources:
     free_vram_mb: int | None
     cached: bool
 
-    def permits_scunet(self, available_mb, pixels):
+    def permits_scunet(self, available_mb: int, pixels: int) -> bool:
         # Leave headroom for the OS, full RGB buffers and the isolated torch worker.
         return (
             self.cached
@@ -33,7 +33,7 @@ class Resources:
         )
 
 
-def detect(background=True, *, probe_gpu=True):
+def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
     """Configure CPU use and probe the GPU in a short-lived subprocess."""
     cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
     threads = max(1, min(4, cores // 2)) if background else cores

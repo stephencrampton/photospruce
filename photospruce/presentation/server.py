@@ -2,11 +2,12 @@
 
 import secrets
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ..config import DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT
@@ -23,7 +24,9 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 
 
 @app.middleware("http")
-async def local_only(request: Request, call_next):
+async def local_only(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     origin = request.headers.get("origin")
     if origin and origin != f"http://{request.headers['host']}":
         return JSONResponse({"detail": "Use the local viewer."}, status_code=403)
@@ -35,18 +38,18 @@ async def local_only(request: Request, call_next):
 
 
 @app.get("/")
-async def viewer():
+async def viewer() -> HTMLResponse:
     page = (STATIC_DIR / "viewer.html").read_text(encoding="utf-8")
     return HTMLResponse(page.replace("{{default_model}}", DEFAULT_MODEL))
 
 
 @app.get("/logo.svg")
-async def logo():
+async def logo() -> FileResponse:
     return FileResponse(STATIC_DIR / "logo.svg", media_type="image/svg+xml")
 
 
 @app.get("/models")
-async def models():
+async def models() -> dict[str, str]:
     return MODEL_LABELS
 
 
@@ -58,7 +61,7 @@ async def submit(
     strength: float = Query(DEFAULT_STRENGTH, ge=0, le=1),
     preview: int | None = Query(None, ge=64, le=4096),
     compare_models: bool = False,
-):
+) -> dict[str, str]:
     """Stage one bounded upload and return its job ID for status polling."""
     suffix = "." + extension.lower()
     if suffix not in INPUTS or request.headers.get("content-type") != "application/octet-stream":
@@ -98,7 +101,7 @@ def find_job(key: str) -> Job:
 
 
 @app.get("/jobs/{key}")
-async def status(key: str):
+async def status(key: str) -> dict[str, object]:
     job = find_job(key)
     payload = {"status": job.status, "error": job.error}
     if job.compare:
@@ -112,7 +115,7 @@ async def status(key: str):
 
 
 @app.get("/jobs/{key}/{version}")
-async def photo(key: str, version: str):
+async def photo(key: str, version: str) -> FileResponse:
     job = find_job(key)
     if job.status != "done":
         raise HTTPException(409, "Photo is not ready.")
@@ -123,7 +126,7 @@ async def photo(key: str, version: str):
     return FileResponse(job.source.parent / f"{version}.png")
 
 
-def main():
+def main() -> None:
     """Serve the viewer on the local loopback interface only."""
     uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
 

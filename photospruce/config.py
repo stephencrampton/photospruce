@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 
-def data_directory():
+def data_directory() -> Path:
     """Resolve the local history and log directory without creating it."""
     if path := os.getenv("PHOTOSPRUCE_DATA_DIR"):
         return Path(path).expanduser()

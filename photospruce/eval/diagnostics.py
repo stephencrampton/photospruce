@@ -6,15 +6,17 @@ import cv2
 import numpy as np
 from PIL import Image
 
+Box = tuple[int, int, int, int]
 
-def overview(image, limit=960):
+
+def overview(image: Image.Image, limit: int = 960) -> np.ndarray:
     """Make a bounded RGB array for regional measurements and face detection."""
     scale = min(1, limit / max(image.size))
-    size = tuple(max(1, round(v * scale)) for v in image.size)
+    size = [max(1, round(v * scale)) for v in image.size]
     return np.asarray(image.resize(size, Image.Resampling.LANCZOS, reducing_gap=2).convert("RGB"))
 
 
-def native_boxes(y, size):
+def native_boxes(y: np.ndarray, size: tuple[int, int]) -> tuple[list[Box], list[Box]]:
     """Find several low-structure and high-structure patches, without favouring borders."""
     w, h = size
     side = min(192, w, h)
@@ -34,13 +36,13 @@ def native_boxes(y, size):
     return ordered[: min(7, max(1, len(ordered) // 3))], ordered[-4:]
 
 
-def noise(patch):
+def noise(patch: np.ndarray) -> float:
     """Median high-pass magnitude. At reduced scales this also detects coarse grain."""
     y = patch.astype(np.float32)
     return float(np.median(np.abs(y - cv2.GaussianBlur(y, (0, 0), 1.25))) * 1.4826)
 
 
-def grid_step(patch):
+def grid_step(patch: np.ndarray) -> float:
     # Excess discontinuity at 8-pixel block edges, in grey levels.
     if min(patch.shape) < 32:
         return 0.0
@@ -52,7 +54,7 @@ def grid_step(patch):
     return float(np.mean(values))
 
 
-def edge_strength(patch, sigma):
+def edge_strength(patch: np.ndarray, sigma: float) -> float:
     y = cv2.GaussianBlur(patch.astype(np.float32), (0, 0), sigma)
     g = cv2.magnitude(cv2.Sobel(y, cv2.CV_32F, 1, 0), cv2.Sobel(y, cv2.CV_32F, 0, 1))
     return float(np.percentile(g, 97)) / 8
@@ -60,9 +62,9 @@ def edge_strength(patch, sigma):
 
 @dataclass
 class Regions:
-    flat: list
-    texture: list
-    faces: list
+    flat: list[Box]
+    texture: list[Box]
+    faces: list[Box]
 
 
 @dataclass
@@ -83,14 +85,14 @@ class Diagnostics:
     face_span: float | None
 
     @property
-    def grain(self):
+    def grain(self) -> float:
         return max(self.fine, self.medium, self.coarse)
 
-    def report(self):
+    def report(self) -> dict[str, float | None]:
         return {k: round(float(v), 4) if v is not None else None for k, v in asdict(self).items()}
 
 
-def measure(image, rgb, regions):
+def measure(image: Image.Image, rgb: np.ndarray, regions: Regions) -> Diagnostics:
     """Use the same overview and native crop locations before and after restoration."""
     y = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     low, mid, high = np.percentile(y, [0.5, 50, 99.5])
@@ -143,7 +145,7 @@ def measure(image, rgb, regions):
     )
 
 
-def screen_periods(image, boxes):
+def screen_periods(image: Image.Image, boxes: list[Box]) -> tuple[float, float] | None:
     """Find a repeated print grid in multiple flat patches. Require both axes."""
     if len(boxes) < 3 or min(boxes[0][2] - boxes[0][0], boxes[0][3] - boxes[0][1]) < 128:
         return None

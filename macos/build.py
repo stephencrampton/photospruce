@@ -18,11 +18,11 @@ LIB = Path("lib/python3.12")
 PYTHON = Path("bin/python3.12")
 
 
-def run(*args):
+def run(*args: str | Path) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
-def runtime(target, work):
+def runtime(target: Path, work: Path) -> None:
     """Embed relocatable uv CPython with just the dependencies of local Quality mode."""
     base = Path(sys.base_prefix)
     for file in (PYTHON, Path("lib/libpython3.12.dylib")):
@@ -97,7 +97,7 @@ def runtime(target, work):
             shutil.copyfile(path, dest)
 
 
-def icon(resources, work):
+def icon(resources: Path, work: Path) -> None:
     images = work / "PhotoSpruce.iconset"
     images.mkdir()
     for size in (16, 32, 128, 256, 512):
@@ -120,7 +120,7 @@ def icon(resources, work):
     run("iconutil", "-c", "icns", images, "-o", resources / "PhotoSpruce.icns")
 
 
-def smoke_test(resources, work):
+def smoke_test(resources: Path, work: Path) -> None:
     """Exercise the packaged engine away from the checkout before building the disk image."""
     sample = work / "Sample Photos"
     sample.mkdir()
@@ -145,7 +145,7 @@ def smoke_test(resources, work):
         raise RuntimeError(f"Bundled photo enhancement failed: {last}")
 
 
-def build(work):
+def build(work: Path) -> None:
     stage = work / "installer"
     app = stage / "PhotoSpruce.app"
     contents = app / "Contents"

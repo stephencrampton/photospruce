@@ -8,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from argparse import Namespace
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import psutil
 from filelock import FileLock, Timeout
@@ -21,14 +23,15 @@ from ..config import COLLECTION_STRENGTH
 from ..constants import INPUTS, MIB, OUTPUTS
 from ..eval.quality import enhance
 from ..eval.selection import select
+from ..eval.shoots import Group
 from ..image.photos import load_photo, save_photo
 from ..metrics import stage
 from . import queue
 from .files import STATE, destination, linked, publish, roots, scan, signature
-from .resources import detect
+from .resources import Resources, detect
 
 
-def recipe(args):
+def recipe(args: Namespace) -> str:
     """Identify settings that must match when a collection is resumed."""
     if args.mode == "fast":
         return f"2:{COLLECTION_STRENGTH}"
@@ -36,19 +39,19 @@ def recipe(args):
 
 
 def process(
-    source,
-    relative,
-    out,
-    hardware,
-    cohort,
-    forced,
-    fingerprint,
-    report,
-    worker,
-    args,
+    source: Path,
+    relative: Path,
+    out: Path,
+    hardware: Resources,
+    cohort: dict[int, Group] | None,
+    forced: str | None,
+    fingerprint: str,
+    report: dict[str, Any],
+    worker: Worker,
+    args: Namespace,
     *,
-    save_review=True,
-):
+    save_review: bool = True,
+) -> tuple[str, str]:
     """Check resources, evaluate an edit and publish it only if the source is unchanged."""
     available = psutil.virtual_memory().available // MIB
     report["available_mb"] = available
@@ -94,7 +97,7 @@ def process(
         relative = Path(str(relative) + ".jpg")
     path = destination(out, relative)
 
-    def write(staged):
+    def write(staged: Path) -> None:
         if decision["method"] == "original":
             shutil.copyfile(source, staged)
         else:
@@ -107,7 +110,7 @@ def process(
     return str(relative), signature(path)
 
 
-def already_processed(row, fingerprint, out):
+def already_processed(row: sqlite3.Row | None, fingerprint: str, out: Path) -> bool:
     """Skip intact results on resume. Never replace a changed original or output."""
     if not row or row["status"] not in ("done", "review") or row["choice"]:
         return False
@@ -123,7 +126,14 @@ def already_processed(row, fingerprint, out):
     return True
 
 
-def run(db, root, out, args, worker, session):
+def run(
+    db: sqlite3.Connection,
+    root: Path,
+    out: Path,
+    args: Namespace,
+    worker: Worker,
+    session: metrics.Run,
+) -> int:
     """Drain the queue, recording individual failures so later photos can still run."""
     start = session.start
     queue.state(db, "running")
@@ -134,7 +144,7 @@ def run(db, root, out, args, worker, session):
         key = str(relative)
         source = root / relative
         row = queue.photo(db, key)
-        report = {}
+        report: dict[str, Any] = {}
         output = output_sig = fingerprint = None
         usage = None
         choice = row["choice"] if row else None
@@ -148,7 +158,7 @@ def run(db, root, out, args, worker, session):
                 queue.skip(db, key)
                 totals["skipped"] += 1
                 continue
-            if choice and row["fingerprint"] != fingerprint:
+            if choice and row is not None and row["fingerprint"] != fingerprint:
                 raise ValueError("Review no longer matches this input")
             queue.start_photo(db, key, fingerprint, choice)
             if hardware is None:
@@ -203,7 +213,7 @@ def run(db, root, out, args, worker, session):
     return 130 if status == "cancelled" else int(bool(totals["failed"]))
 
 
-def launch(root, out, folder, args):
+def launch(root: Path, out: Path, folder: Path, args: Namespace) -> None:
     """Start a detached copy of this command with progress redirected to the job folder."""
     cmd = [sys.executable, "-m", "photospruce", "collection", str(root), "-o", str(out)]
     cmd.extend(
@@ -224,11 +234,6 @@ def launch(root, out, folder, args):
         cmd.append("--no-metrics")
     if args.independent:
         cmd.append("--independent")
-    opts = (
-        {"creationflags": subprocess.CREATE_NO_WINDOW}
-        if os.name == "nt"
-        else {"start_new_session": True}
-    )
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".log", delete=False) as log:
         child = subprocess.Popen(
             cmd,
@@ -236,12 +241,13 @@ def launch(root, out, folder, args):
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,
-            **opts,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            start_new_session=os.name != "nt",
         )
     print(json.dumps(dict(pid=child.pid, log=log.name)))
 
 
-def execute(args):
+def execute(args: Namespace) -> int:
     """Handle a collection command, locking the destination only for writers."""
     try:
         root, out = roots(args)

@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import tempfile
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from ..constants import DEFAULT_SEEDVR, MODEL_LABELS
 
 
 @contextmanager
-def gpu_lock():
+def gpu_lock() -> Generator[None, None, None]:
     """Reserve the GPU for one inference and fail immediately if it is busy."""
     path = Path(tempfile.gettempdir()) / "photo-enhancer-mlx.lock"
     lock = FileLock(str(path))
@@ -84,7 +85,7 @@ def read_result(path: Path, size: tuple[int, int]) -> Image.Image:
 
 
 def restore(
-    image: Image.Image, *, model: str, low_ram=False, timeout=DEFAULT_TIMEOUT
+    image: Image.Image, *, model: str, low_ram: bool = False, timeout: int = DEFAULT_TIMEOUT
 ) -> Image.Image:
     """Round-trip a Pillow image through the model and restore its original dimensions."""
     with tempfile.TemporaryDirectory(prefix="photospruce-") as directory:
@@ -96,6 +97,10 @@ def restore(
 
 
 def seedvr2(
-    image: Image.Image, *, model=DEFAULT_SEEDVR, low_ram=False, timeout=DEFAULT_TIMEOUT
+    image: Image.Image,
+    *,
+    model: str = DEFAULT_SEEDVR,
+    low_ram: bool = False,
+    timeout: int = DEFAULT_TIMEOUT,
 ) -> Image.Image:
     return restore(image, model=model, low_ram=low_ram, timeout=timeout)

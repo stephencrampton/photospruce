@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
-def sheet(previews, scores):
+def sheet(previews: dict[str, Image.Image], scores: dict[str, float]) -> Image.Image:
     """Arrange the scored previews in trial order, starting with the original."""
     canvas = Image.new("RGB", (400 * len(previews), 430), "#152c25")
     draw = ImageDraw.Draw(canvas)

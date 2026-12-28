@@ -2,18 +2,17 @@
 
 import argparse
 import json
-from itertools import count
 from pathlib import Path
 
 from ..constants import INPUTS, OUTPUTS
 from ..orchestration.files import PACKAGES, STATE, linked, roots, scan, signature
 
 
-def emit(**event):
+def emit(**event: object) -> None:
     print(json.dumps(event), flush=True)
 
 
-def selection(source, *, recursive=True):
+def selection(source: Path, *, recursive: bool = True) -> tuple[Path, list[Path]]:
     """Use the collection scanner for folders, and allow explicit single files."""
     path = source.resolve(strict=True)
     if linked(source) or any(p.name.lower().endswith(PACKAGES) for p in (path, *path.parents)):
@@ -25,14 +24,16 @@ def selection(source, *, recursive=True):
     raise ValueError("Choose an original folder or a JPEG, PNG, HEIC or HEIF photo.")
 
 
-def output(args, folder):
+def output(args: argparse.Namespace, folder: bool) -> tuple[Path, Path | None]:
     """Reserve a fresh tree, or choose an unused sibling name for a single photo."""
     parent = args.output_parent.resolve(strict=True)
     if not parent.is_dir() or any(
         p.name.lower().endswith(PACKAGES) for p in (parent, *parent.parents)
     ):
         raise ValueError("Choose an output folder outside managed libraries.")
-    for number in count(1):
+    number = 0
+    while True:
+        number += 1
         extra = "" if number == 1 else f" {number}"
         if folder:
             args.output_dir = parent / f"{args.source.name} - Enhanced{extra}"
@@ -51,7 +52,7 @@ def output(args, folder):
             return parent, name
 
 
-def run(args):
+def run(args: argparse.Namespace) -> None:
     """List inputs quickly. Only import the image engine once enhancement starts."""
     root, photos = selection(args.source, recursive=args.recursive)
     if not photos:
@@ -103,7 +104,7 @@ def run(args):
             )
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output-parent", type=Path)

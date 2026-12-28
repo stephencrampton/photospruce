@@ -1,10 +1,18 @@
 """Small colour corrections for presets and regional restoration."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import cv2
 import numpy as np
 
+if TYPE_CHECKING:
+    from ..eval.diagnostics import Diagnostics
+    from ..image.restoration import Plan
 
-def neutral_cast(sample):
+
+def neutral_cast(sample: np.ndarray) -> tuple[float, float]:
     """Estimate a small LAB offset from near-neutral midtones in an RGB sample."""
     # Only estimate a cast from near-neutral midtones spanning a range of
     # luminances. A dominant scene colour is poor evidence of a cast.
@@ -19,15 +27,16 @@ def neutral_cast(sample):
     return cast
 
 
-def correct_cast(pixels, cast):
+def correct_cast(pixels: np.ndarray, cast: tuple[float, float]) -> np.ndarray:
     """Remove a fraction of the measured LAB cast from an RGB array."""
     lab = cv2.cvtColor(pixels, cv2.COLOR_RGB2LAB)
     for channel, offset in enumerate(cast, 1):
-        lab[..., channel] = cv2.subtract(lab[..., channel], round(offset * 0.6))
+        # OpenCV accepts scalar operands, though its stubs only list matrices.
+        lab[..., channel] = cv2.subtract(lab[..., channel], round(offset * 0.6))  # ty: ignore[no-matching-overload]
     return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
 
 
-def channel_offsets(rgb, y, d, plan):
+def channel_offsets(rgb: np.ndarray, y: np.ndarray, d: Diagnostics, plan: Plan) -> np.ndarray:
     """Estimate dark and bright stain separately, protecting monochrome/sepia."""
     if plan.monochrome:
         return np.zeros((256, 3), np.float32)

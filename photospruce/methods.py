@@ -1,5 +1,10 @@
 """Choose and combine processing methods for individual photos and collection trials."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 import cv2
 import numpy as np
 from PIL import Image, ImageFilter
@@ -11,6 +16,12 @@ from .faces import face_mask
 from .image import restoration
 from .image.faithful import PRESETS, faithful
 from .metrics import stage
+
+if TYPE_CHECKING:
+    from .color.balance import Balance
+    from .eval.diagnostics import Diagnostics, Regions
+
+Denoiser = Callable[[Image.Image], Image.Image]
 
 MODELS = ("seedvr2", "faithful", "hybrid", *MODEL_LABELS)
 ALIASES = {"faithful": "natural", "seedvr2": "ai"}
@@ -75,9 +86,17 @@ def enhance_image(
     return target if strength == 1 else Image.blend(rgb, target, strength)
 
 
-def render_fast(image, method, worker, levels, balance):
+def render_fast(
+    image: Image.Image,
+    method: str,
+    worker: Denoiser | None,
+    levels: list[int],
+    balance: Balance | None,
+) -> Image.Image:
     """Render a Fast candidate using the same correction for previews and full images."""
     if method in ("balance", "balance-light"):
+        if balance is None:
+            raise ValueError("Colour balance requires an estimated correction")
         image = balance.apply(image)
         if method == "balance":
             return image
@@ -86,6 +105,8 @@ def render_fast(image, method, worker, levels, balance):
     if method == "original":
         return image.convert("RGB")
     if method == "scunet":
+        if worker is None:
+            raise ValueError("SCUNet requires a denoising worker")
         rgb = image.convert("RGB")
         return Image.blend(rgb, worker(rgb), COLLECTION_STRENGTH)
     if method == "levels":
@@ -93,7 +114,13 @@ def render_fast(image, method, worker, levels, balance):
     return enhance_image(image, model=method, strength=COLLECTION_STRENGTH, low_ram=True)
 
 
-def render_samples(parts, method, worker, levels, balance):
+def render_samples(
+    parts: list[Image.Image],
+    method: str,
+    worker: Denoiser | None,
+    levels: list[int],
+    balance: Balance | None,
+) -> list[Image.Image]:
     """Batch the overview and native crops into a single SCUNet call."""
     if method != "scunet":
         return [render_fast(part, method, worker, levels, balance) for part in parts]
@@ -109,7 +136,7 @@ def render_samples(parts, method, worker, levels, balance):
     return [enhanced.crop(box) for box in boxes]
 
 
-def predict_guide(image, worker):
+def predict_guide(image: Image.Image, worker: Denoiser) -> np.ndarray:
     """Denoise a bounded RGB proxy for the Quality pipeline."""
     # Work at the scale of the grain. The original pixels stay available to
     # the native-resolution edge and colour passes.
@@ -121,7 +148,16 @@ def predict_guide(image, worker):
     return np.asarray(result)
 
 
-def render_quality(image, small, regions, before, plan, screen, balance, worker):
+def render_quality(
+    image: Image.Image,
+    small: np.ndarray,
+    regions: Regions,
+    before: Diagnostics,
+    plan: restoration.Plan,
+    screen: tuple[float, float] | None,
+    balance: Balance | None,
+    worker: Denoiser | None,
+) -> tuple[Image.Image, list[int] | None, dict[str, str]]:
     """Render a regional edit, falling back to filters if the optional guide fails."""
     guide = None
     errors = {}

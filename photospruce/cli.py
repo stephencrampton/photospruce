@@ -4,6 +4,7 @@ import argparse
 import os
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 from .config import DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT, LOG_LEVELS
@@ -64,7 +65,7 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
-def photos(argv):
+def photos(argv: Sequence[str]) -> int:
     """Run a photo command and report optional process statistics, including on failure."""
     cli = parser()
     args = cli.parse_args(argv)
@@ -78,7 +79,7 @@ def photos(argv):
             report_stats(time.monotonic() - start)
 
 
-def collection(argv):
+def collection(argv: Sequence[str]) -> int:
     """Check collection options and run paired corrections as separate jobs."""
     from .orchestration.collection import execute
 

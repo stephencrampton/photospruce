@@ -9,20 +9,20 @@ from PIL import Image
 
 from .. import faces
 from ..color import balance as color_balance
-from ..image.restoration import plan_for
+from ..image.restoration import Plan, plan_for
 from ..image.sheets import sheet
-from ..methods import render_quality
+from ..methods import Denoiser, render_quality
 from ..metrics import stage
-from .diagnostics import Regions, measure, native_boxes, overview, screen_periods
+from .diagnostics import Diagnostics, Regions, measure, native_boxes, overview, screen_periods
 from .features import preview
 
 
-def wants_model(d):
+def wants_model(d: Diagnostics) -> bool:
     """Reserve the neural guide for grain. The local deblock filter handles JPEG edges."""
     return d.grain >= 2.2
 
 
-def needs_work(d, plan):
+def needs_work(d: Diagnostics, plan: Plan) -> bool:
     if d.white - d.black < 12 and d.grain < 1:
         return False
     return (
@@ -35,12 +35,12 @@ def needs_work(d, plan):
     )
 
 
-def evidence(a, b):
+def evidence(a: Diagnostics, b: Diagnostics) -> float:
     """Score changes measured at the same locations in the original and candidate."""
 
     # Capped contributions, in heuristic units. Do not reward additional
     # acutance indefinitely or let a big contrast change buy unlimited blur.
-    def span(x):
+    def span(x: Diagnostics) -> float:
         return min(220, x.white - x.black)
 
     recovery = (span(b) - span(a)) * 0.05
@@ -48,17 +48,18 @@ def evidence(a, b):
     detail = np.clip(b.detail / max(a.detail, 1) - 1, -0.4, 0.22) * 4
     block = np.clip(a.block - b.block, -1, 1)
     face = 0
-    if a.face_light is not None:
+    if a.face_light is not None and b.face_light is not None:
 
-        def error(x):
-            return max(0, 104 - x.face_light, x.face_light - 178)
+        def error(light: float) -> float:
+            return max(0, 104 - light, light - 178)
 
-        face = (error(a) - error(b)) * 0.07
+        face = (error(a.face_light) - error(b.face_light)) * 0.07
+    if a.face_span is not None and b.face_span is not None:
         face += np.clip((b.face_span - a.face_span) * 0.04, -1, 1)
     return round(float(recovery + texture + detail + block + face), 3)
 
 
-def unsafe(a, b):
+def unsafe(a: Diagnostics, b: Diagnostics) -> str | None:
     """Return the first defect introduced by a candidate, or None if it passes."""
     if b.clip > a.clip + 0.005:
         return "increased clipping"
@@ -66,15 +67,22 @@ def unsafe(a, b):
         return "lost detail"
     if b.grain > max(a.grain * 1.4, a.grain + 1.25):
         return "amplified grain"
-    if a.face_light is not None:
-        if b.face_span < 0.70 * a.face_span:
-            return "lost facial contrast"
+    if a.face_span is not None and b.face_span is not None and b.face_span < 0.70 * a.face_span:
+        return "lost facial contrast"
+    if a.face_light is not None and b.face_light is not None:
         if b.face_light > max(208, a.face_light + 8) or b.face_light < min(74, a.face_light - 8):
             return "face exposure"
     return None
 
 
-def validate_candidate(image, candidate, before, regions, balance, forced):
+def validate_candidate(
+    image: Image.Image,
+    candidate: Image.Image,
+    before: Diagnostics,
+    regions: Regions,
+    balance: color_balance.Balance | None,
+    forced: str | None,
+) -> tuple[Image.Image, Diagnostics, float, float, list[str]]:
     """Retry a risky edit at half strength, then score the version shown for review."""
     reasons = []
     mix = 1.0
@@ -98,7 +106,13 @@ def validate_candidate(image, candidate, before, regions, balance, forced):
     return candidate, result, mix, score, reasons
 
 
-def enhance(image, worker, correction, dehaze, forced=None):
+def enhance(
+    image: Image.Image,
+    worker: Denoiser | None,
+    correction: str,
+    dehaze: str,
+    forced: str | None = None,
+) -> tuple[Image.Image, dict[str, object], Image.Image | None]:
     """Run Quality correction and return the accepted image, report and optional review sheet."""
     start = time.perf_counter()
     name = "quality-" + correction
@@ -153,7 +167,7 @@ def enhance(image, worker, correction, dehaze, forced=None):
                 reasons.append("check texture")
         if reasons and not forced:
             review = sheet({"original": original_preview, name: preview(candidate)}, scores)
-    report = dict(
+    report: dict[str, object] = dict(
         method=method,
         scores=scores,
         score=scores[method],

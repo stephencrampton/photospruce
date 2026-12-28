@@ -26,7 +26,9 @@ def check_output(path: Path) -> None:
         raise FileExistsError(f"Output already exists: {path}")
 
 
-def load_photo(source: Path, preview: int | None = None, *, max_pixels=None) -> Image.Image:
+def load_photo(
+    source: Path, preview: int | None = None, *, max_pixels: int | None = None
+) -> Image.Image:
     """Decode a supported image, optionally limit its size and apply EXIF orientation."""
     expected = INPUTS.get(source.suffix.lower())
     if not expected:
@@ -44,7 +46,7 @@ def load_photo(source: Path, preview: int | None = None, *, max_pixels=None) -> 
 def save_photo(path: Path, result: Image.Image, original: Image.Image | None = None) -> None:
     """Create a new file, copying supported metadata and PNG alpha from the original."""
     fmt = OUTPUTS[path.suffix.lower()]
-    options = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {}
+    options: dict[str, int | bytes] = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {}
     if original is not None:
         if fmt == "PNG" and ("A" in original.getbands() or "transparency" in original.info):
             result = result.copy()

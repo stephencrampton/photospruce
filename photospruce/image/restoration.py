@@ -1,5 +1,7 @@
 """Bounded local restoration. No generative reconstruction or replacement of faces."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -11,7 +13,8 @@ from ..color.cast import channel_offsets
 from ..faces import regional_mask
 
 if TYPE_CHECKING:
-    from ..eval.diagnostics import Diagnostics
+    from ..color.balance import Balance
+    from ..eval.diagnostics import Box, Diagnostics, Regions
 
 
 @dataclass
@@ -29,12 +32,12 @@ def unit(x):
     return np.clip(x, 0, 1)
 
 
-def flat_noise(d):
+def flat_noise(d: Diagnostics) -> bool:
     # When the robust tonal span is mostly noise, stretching it magnifies the defect.
     return d.white - d.black < min(65, 15 * d.grain)
 
 
-def plan_for(d: "Diagnostics", correction, dehaze):
+def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
     """Turn scan diagnostics and the requested correction level into filter strengths."""
     strong = correction == "aggressive"
     strength = 1.0 if strong else 0.63
@@ -63,7 +66,7 @@ def plan_for(d: "Diagnostics", correction, dehaze):
     )
 
 
-def tone_curve(d, plan):
+def tone_curve(d: Diagnostics, plan: Plan) -> np.ndarray:
     lo, hi = d.black, d.white
     # Soft toe and shoulder leave space for detail beyond the measured percentiles.
     black = min(max(0, lo - 6) * 0.8, 51) * plan.haze
@@ -80,7 +83,7 @@ def tone_curve(d, plan):
     return curve.astype(np.float32)
 
 
-def regional_map(rgb, regions, d, plan):
+def regional_map(rgb: np.ndarray, regions: Regions, d: Diagnostics, plan: Plan) -> np.ndarray:
     """Large-radius illumination, local contrast and face adjustments on the overview."""
     y = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
     if flat_noise(d) and not plan.haze:
@@ -113,7 +116,7 @@ def regional_map(rgb, regions, d, plan):
     return np.dstack([amount, mask]).astype(np.float32)
 
 
-def expand(array, box, size):
+def expand(array: np.ndarray, box: Box, size: tuple[int, int]) -> np.ndarray:
     """Resample in global coordinates, including the halo of a processing tile."""
     left, t, r, b = box
     w, h = size
@@ -122,7 +125,7 @@ def expand(array, box, size):
     return cv2.remap(array, *np.meshgrid(x, y), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
-def deblock(src, strength):
+def deblock(src: np.ndarray, strength: float) -> np.ndarray:
     """Reduce visible eight-pixel grid steps without smoothing genuine edges."""
     arr = src.astype(np.float32)
     for a in (arr, arr.transpose(1, 0, 2)):
@@ -140,7 +143,9 @@ def deblock(src, strength):
     return np.rint(arr).astype(np.uint8)
 
 
-def clean_tile(src, pred, d, plan):
+def clean_tile(
+    src: np.ndarray, pred: np.ndarray | None, d: Diagnostics, plan: Plan
+) -> tuple[np.ndarray, np.ndarray]:
     """Blend heavily in flat regions and lightly along genuine edges."""
     y = cv2.cvtColor(src, cv2.COLOR_RGB2GRAY)
     # Speckled paper can have more contrast at a two-pixel scale than
@@ -182,7 +187,14 @@ def clean_tile(src, pred, d, plan):
     return arr.astype(np.float32, copy=False), edges
 
 
-def finish_tile(arr, edges, regional, curve, offset, plan):
+def finish_tile(
+    arr: np.ndarray,
+    edges: np.ndarray,
+    regional: np.ndarray,
+    curve: np.ndarray,
+    offset: np.ndarray,
+    plan: Plan,
+) -> np.ndarray:
     y = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
     index = np.rint(y).clip(0, 255).astype(np.uint8)
     chroma = arr - y[:, :, None]
@@ -221,12 +233,12 @@ def finish_tile(arr, edges, regional, curve, offset, plan):
     return np.rint(rgb).astype(np.uint8)
 
 
-def descreen(arr, rates, strength):
+def descreen(arr: np.ndarray, rates: tuple[float, float], strength: float) -> np.ndarray:
     """Remove a narrow band around each print frequency and its harmonics."""
     t = np.arange(-24, 25, dtype=np.float32)
     g = cv2.getGaussianKernel(len(t), 7.5, cv2.CV_32F).ravel()
 
-    def kernel(f):
+    def kernel(f: float) -> np.ndarray:
         result = g * 2 * (np.cos(2 * np.pi * f * t) + 0.54 * np.cos(4 * np.pi * f * t))
         # A uniform field must retain its exact brightness.
         return result - result.sum() * g
@@ -237,7 +249,16 @@ def descreen(arr, rates, strength):
     return arr - (strength * np.clip(dots, -30, 30))[:, :, None]
 
 
-def restore(image, small, regions, d, plan, pred, screen=None, balance=None):
+def restore(
+    image: Image.Image,
+    small: np.ndarray,
+    regions: Regions,
+    d: Diagnostics,
+    plan: Plan,
+    pred: np.ndarray | None,
+    screen: tuple[float, float] | None = None,
+    balance: Balance | None = None,
+) -> Image.Image:
     """Render at input resolution in bounded, overlapping tiles."""
     w, h = image.size
     result = Image.new("RGB", image.size)

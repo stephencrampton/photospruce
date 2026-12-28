@@ -9,15 +9,15 @@ from PIL import Image
 from ..image.faithful import analyze
 
 
-def preview(image):
+def preview(image: Image.Image) -> Image.Image:
     """Build the 384-pixel RGB preview used for colour estimation and review."""
     if max(image.size) <= 384:
         return image.convert("RGB")
-    size = tuple(max(1, round(n * 384 / max(image.size))) for n in image.size)
+    size = [max(1, round(n * 384 / max(image.size))) for n in image.size]
     return image.resize(size, Image.Resampling.LANCZOS, reducing_gap=2).convert("RGB")
 
 
-def samples(image):
+def samples(image: Image.Image) -> list[Image.Image]:
     """Pair the Fast preview with native crops so resizing cannot hide texture loss."""
     parts = [preview(image)]
     if max(image.size) > 384:
@@ -38,7 +38,7 @@ class Features:
     clip: float
 
 
-def features(parts):
+def features(parts: list[Image.Image]) -> Features:
     """Measure tone and clipping on the overview and noise and detail on the crops."""
     overall = analyze(parts[0])
     noise, edges = [], []
