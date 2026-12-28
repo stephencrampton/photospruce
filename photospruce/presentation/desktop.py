@@ -13,13 +13,13 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
-def selection(source):
+def selection(source, *, recursive=True):
     """Use the collection scanner for folders, and allow explicit single files."""
     path = source.resolve(strict=True)
     if linked(source) or any(p.name.lower().endswith(PACKAGES) for p in (path, *path.parents)):
         raise ValueError("Choose photos outside managed libraries and app packages.")
     if path.is_dir() and not (path / STATE).exists():
-        return path, list(scan(path))
+        return path, list(scan(path, recursive=recursive))
     if path.is_file() and path.suffix.lower() in INPUTS:
         return path.parent, [Path(path.name)]
     raise ValueError("Choose an original folder or a JPEG, PNG, HEIC or HEIF photo.")
@@ -53,8 +53,12 @@ def output(args, folder):
 
 def run(args):
     """List inputs quickly. Only import the image engine once enhancement starts."""
-    root, photos = selection(args.source)
+    root, photos = selection(args.source, recursive=args.recursive)
     if not photos:
+        if not args.recursive and args.output_parent is None:
+            # Keep the folder open so the user can turn subfolders back on.
+            emit(photos=[])
+            return
         raise ValueError("No supported photos found in this folder.")
     emit(photos=[str(root / photo) for photo in photos])
     if args.output_parent is None:
@@ -103,6 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output-parent", type=Path)
+    parser.add_argument("--no-subfolders", dest="recursive", action="store_false")
     parser.add_argument(
         "--correction", choices=("conservative", "aggressive"), default="conservative"
     )

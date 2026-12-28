@@ -40,6 +40,39 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.command(self.album), [{"photos": [str(self.photo)]}])
         self.assertEqual(list(self.root.iterdir()), [self.album])
 
+    def test_aggressive_folder_applies_to_every_level(self):
+        nested = self.album / "Travel" / "2020" / self.photo.name
+        nested.parent.mkdir(parents=True)
+        nested.write_bytes(self.photo.read_bytes())
+        _, conservative, _ = self.command(self.album, "--output-parent", self.root)
+        listing, first, second = self.command(
+            self.album, "--output-parent", self.root, "--correction", "aggressive"
+        )
+        self.assertEqual(listing["photos"], [str(self.photo), str(nested)])
+        output = Path(first["result"])
+        self.assertEqual(Path(second["result"]), output.parent / nested.relative_to(self.album))
+        with (
+            Image.open(conservative["result"]) as gentle,
+            Image.open(output) as strong,
+            Image.open(second["result"]) as deep,
+        ):
+            self.assertNotEqual(gentle.tobytes(), strong.tobytes())
+            self.assertEqual(strong.tobytes(), deep.tobytes())
+        self.assertEqual(nested.read_bytes(), SAMPLE.read_bytes())
+
+    def test_top_level_only_matches_listing_and_skips_nested_output(self):
+        nested = self.album / "Travel" / "scan.png"
+        nested.parent.mkdir()
+        nested.write_bytes(self.photo.read_bytes())
+        listing = self.command(self.album, "--no-subfolders")
+        self.assertEqual(listing, [{"photos": [str(self.photo)]}])
+        manifest, event = self.command(self.album, "--no-subfolders", "--output-parent", self.root)
+        self.assertEqual(manifest, listing[0])
+        self.assertFalse((Path(event["result"]).parent / "Travel").exists())
+        self.photo.unlink()
+        self.assertEqual(self.command(self.album, "--no-subfolders"), [{"photos": []}])
+        self.assertEqual(self.command(self.album), [{"photos": [str(nested)]}])
+
     def test_folder_preserves_structure_continues_after_errors_and_avoids_collisions(self):
         (self.album / "0 broken.jpg").write_bytes(b"invalid")
         nested = self.album / "Travel"

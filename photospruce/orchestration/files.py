@@ -15,7 +15,7 @@ def linked(path):
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
 
 
-def scan(root):
+def scan(root, *, recursive=True):
     """Yield relative photo paths in stable order, skipping links and managed folders."""
 
     def fail(exc):
@@ -23,6 +23,8 @@ def scan(root):
 
     for folder, dirs, names in os.walk(root, onerror=fail):
         base = Path(folder)
+        if not recursive:
+            dirs.clear()
         dirs[:] = sorted(
             d
             for d in dirs

@@ -2,11 +2,11 @@
 
 UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
 
-.PHONY: help install test check format clean api bundle
+.PHONY: help install test check format clean api mac
 
 help:
 	@echo "Available commands:"
-	@echo "  make bundle    Build dist/PhotoSpruce.dmg on Apple Silicon"
+	@echo "  make mac       Build dist/PhotoSpruce.dmg on Apple Silicon"
 	@echo "  make install   Install uv and project dependencies"
 	@echo "  make test      Run unit tests"
 	@echo "  make check     Run tests, lint and formatting checks"
@@ -24,7 +24,7 @@ help:
 	@echo "  uv run spruce image.jpg --model seedvr2"
 	@echo "  uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram"
 
-bundle:
+mac:
 	UV_BIN="$(UV)" "$(UV)" run --no-project --managed-python --python 3.12 python macos/build.py
 
 install:

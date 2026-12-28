@@ -56,6 +56,16 @@ struct Workspace: View {
                 if session.photos.count > 1 { Filmstrip(session: session) }
                 Divider()
                 controls
+            } else if session.isFolder, let folder = session.source, !session.includeSubfolders, !session.busy {
+                ContentUnavailableView {
+                    Label(folder.lastPathComponent, systemImage: "folder")
+                } description: {
+                    Text("No photos at this level. Turn on Include subfolders to search inside this folder.")
+                } actions: {
+                    Button("Open Folder…") { session.choose(folder: true) }
+                }
+                Divider()
+                controls
             } else {
                 welcome
             }
@@ -149,12 +159,19 @@ struct Workspace: View {
     private var controls: some View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Correction").font(.caption).foregroundStyle(.secondary)
+                Text(session.isFolder ? "Folder correction" : "Correction")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Correction", selection: $session.correction) {
-                    Text("Conservative").tag("conservative")
-                    Text("Aggressive").tag("aggressive")
-                }.labelsHidden().pickerStyle(.segmented).fixedSize().disabled(session.busy)
-            }
+                    ForEach(Correction.allCases, id: \.self) { level in
+                        Text(level.title).tag(level)
+                    }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize().help(session.correction.hint)
+                if session.isFolder {
+                    Toggle("Include subfolders", isOn: Binding(
+                        get: { session.includeSubfolders }, set: session.setIncludeSubfolders
+                    )).toggleStyle(.checkbox)
+                }
+            }.disabled(session.busy)
             if let parent = session.parent {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Save in").font(.caption).foregroundStyle(.secondary)
@@ -168,6 +185,9 @@ struct Workspace: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 5) {
+                if let level = session.resultCorrection, session.completed > session.failed {
+                    Text("\(level.title) results").foregroundStyle(.secondary)
+                }
                 Text(session.status).monospacedDigit().foregroundStyle(.secondary)
                 if session.busy {
                     ProgressView(value: Double(session.completed), total: Double(session.photos.count))
@@ -180,6 +200,7 @@ struct Workspace: View {
             } else {
                 Button { session.enhance() } label: { Label(session.action, systemImage: "wand.and.stars") }
                     .buttonStyle(ActionStyle())
+                    .disabled(session.current == nil)
                     .keyboardShortcut(.return, modifiers: .command)
             }
         }.padding(.horizontal, 22).frame(height: 84)

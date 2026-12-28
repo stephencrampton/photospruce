@@ -22,15 +22,19 @@ its own Python runtime.
    install them with `xcode-select --install` and `brew install uv` respectively.
 
    ```sh
-   make bundle
+   make mac
    open dist/PhotoSpruce.dmg
    ```
 
 2. **Install.** Drag **PhotoSpruce** onto **Applications** in the disk image.
    Eject the disk image and open **PhotoSpruce** from Applications.
 3. **Enhance.** Click **Open Folder** or **Open Photo**, or drop one onto the
-   window. Start with **Conservative** and click **Enhance Folder** or
-   **Enhance Photo**. For Apple Photos, export the photos to a regular folder first.
+   window. Choose **Conservative** (the default) or **Aggressive** for stronger
+   corrections. **Include subfolders** is on by default. Turn it off to process
+   only photos directly in the selected folder. You can adjust both options in
+   **Open Folder** or below the preview before clicking **Enhance Folder**.
+   For a single photo, click **Enhance Photo**. For Apple Photos, export the
+   photos to a regular folder first.
 4. **Compare.** Select a thumbnail or use the arrow keys as results arrive.
    Drag across **Split** to compare, double-click a detail to zoom, or switch
    between **Original** and **Enhanced**. **Show in Finder** reveals the saved file.
@@ -531,7 +535,7 @@ file creation. Both use the same model and strength defaults as the CLI.
 
 ### Building the DMG
 
-`make bundle` compiles the SwiftUI window and embeds uv's relocatable Python
+`make mac` compiles the SwiftUI window and embeds uv's relocatable Python
 3.12 runtime with the image dependencies pinned in `uv.lock`. It signs the app
 locally, runs a sample folder through the bundled interpreter, then creates and
 verifies `dist/PhotoSpruce.dmg`. The build uses temporary staging and leaves

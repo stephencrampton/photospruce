@@ -23,6 +23,18 @@ enum Comparison: String, CaseIterable {
     case original = "Original", split = "Split", enhanced = "Enhanced"
 }
 
+enum Correction: String, CaseIterable {
+    case conservative, aggressive
+
+    var title: String { rawValue.capitalized }
+    var hint: String {
+        switch self {
+        case .conservative: "Gentle adjustments to tone, colour and detail."
+        case .aggressive: "Stronger adjustments for faded or low-contrast photos."
+        }
+    }
+}
+
 /// One window owns one Python process at a time. All photo edits happen in Python.
 @MainActor
 final class Session: ObservableObject {
@@ -35,10 +47,12 @@ final class Session: ObservableObject {
     @Published private(set) var failed = 0
     @Published var selected = 0
     @Published var comparison = Comparison.split
-    @Published var correction = "conservative"
+    @Published var correction = Correction.conservative
+    @Published private(set) var includeSubfolders = true
+    @Published private(set) var resultCorrection: Correction?
     @Published var message: String?
     private var process: Process?
-    private var isFolder = false
+    private(set) var isFolder = false
     private var enhancing = false
 
     var current: Photo? { photos.indices.contains(selected) ? photos[selected] : nil }
@@ -51,6 +65,7 @@ final class Session: ObservableObject {
             let saved = "\(completed - failed) of \(photos.count) saved"
             return failed > 0 ? "\(saved) · \(failed) failed" : saved
         }
+        if isFolder { return photos.count == 1 ? "1 photo" : "\(photos.count) photos" }
         return "Originals stay untouched"
     }
 
@@ -59,10 +74,32 @@ final class Session: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = folder
         panel.canChooseFiles = !folder
-        if !folder {
+        if folder {
+            let levels = Correction.allCases
+            let picker = NSSegmentedControl(labels: levels.map(\.title), trackingMode: .selectOne,
+                                            target: nil, action: nil)
+            picker.selectedSegment = levels.firstIndex(of: correction) ?? 0
+            for (index, level) in levels.enumerated() {
+                picker.setToolTip(level.hint, forSegment: index)
+            }
+            picker.setAccessibilityLabel("Folder correction")
+            let label = NSTextField(labelWithString: "Folder correction")
+            let subfolders = NSButton(checkboxWithTitle: "Include subfolders", target: nil, action: nil)
+            subfolders.state = .on
+            let options = NSStackView(views: [NSStackView(views: [label, picker]), subfolders])
+            options.orientation = .vertical
+            options.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+            options.setFrameSize(options.fittingSize)
+            panel.accessoryView = options
+            panel.isAccessoryViewDisclosed = true
+            guard panel.runModal() == .OK, let url = panel.url,
+                  levels.indices.contains(picker.selectedSegment) else { return }
+            correction = levels[picker.selectedSegment]
+            open(url, includeSubfolders: subfolders.state == .on)
+        } else {
             panel.allowedContentTypes = [.jpeg, .png, .heic, .heif]
+            if panel.runModal() == .OK, let url = panel.url { open(url) }
         }
-        if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
     func chooseDestination() {
@@ -75,12 +112,20 @@ final class Session: ObservableObject {
         if panel.runModal() == .OK { parent = panel.url }
     }
 
-    func open(_ url: URL) {
+    func open(_ url: URL, includeSubfolders: Bool = true) {
         guard !busy, url.isFileURL else { return }
         source = url
         isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        self.includeSubfolders = includeSubfolders
         parent = url.deletingLastPathComponent()
         selected = 0
+        photos = []
+        start(enhance: false)
+    }
+
+    func setIncludeSubfolders(_ value: Bool) {
+        guard isFolder, !busy, value != includeSubfolders else { return }
+        includeSubfolders = value
         photos = []
         start(enhance: false)
     }
@@ -107,7 +152,8 @@ final class Session: ObservableObject {
         let task = Process()
         task.executableURL = Bundle.main.resourceURL!.appendingPathComponent("runtime/bin/python3.12")
         var args = ["-I", "-B", "-u", "-m", "photospruce.presentation.desktop", source.path]
-        if enhance { args += ["--output-parent", parent.path, "--correction", correction] }
+        if isFolder && !includeSubfolders { args.append("--no-subfolders") }
+        if enhance { args += ["--output-parent", parent.path, "--correction", correction.rawValue] }
         task.arguments = args
         let output = Pipe()
         task.standardOutput = output
@@ -146,6 +192,7 @@ final class Session: ObservableObject {
     private func receive(_ event: Event) {
         if let paths = event.photos {
             let previous = current?.id
+            resultCorrection = enhancing ? correction : nil
             photos = paths.map { Photo(id: URL(fileURLWithPath: $0)) }
             selected = photos.firstIndex { $0.id == previous } ?? 0
         } else if let i = event.index, photos.indices.contains(i) {

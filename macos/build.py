@@ -206,6 +206,6 @@ def build(work):
 
 if __name__ == "__main__":
     if sys.platform != "darwin" or platform.machine() != "arm64" or sys.version_info[:2] != (3, 12):
-        sys.exit("Use make bundle on an Apple Silicon Mac with uv and Xcode command line tools.")
+        sys.exit("Use make mac on an Apple Silicon Mac with uv and Xcode command line tools.")
     with tempfile.TemporaryDirectory(prefix="photospruce-") as directory:
         build(Path(directory))
