@@ -1,4 +1,4 @@
-<img src="photospruce/logo.svg" width="92" alt="">
+<img src="photospruce/static/logo.svg" width="92" alt="">
 
 # PhotoSpruce
 
@@ -60,11 +60,13 @@ Quality measures flat regions and detailed edges at native resolution, checks
 grain at three scales and looks for discontinuities across JPEG block edges.
 A 960 px overview guides tonal correction. The bundled [YuNet model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
 locates faces for feathered exposure and contrast adjustments. Its
-[MIT licence](photospruce/assets/yunet-LICENSE.txt) accompanies the March 2023
+[MIT licence](photospruce/faces/yunet-LICENSE.txt) accompanies the March 2023
 ONNX checkpoint. No face identification or replacement is performed.
 
-With sufficient memory and cached SCUNet weights on Metal or CUDA, the worker
-can denoise a guide up to 1280 px on its long side. It blends a limited
+Quality uses a local filter to soften JPEG block boundaries. When measured
+grain reaches 2.2 grey levels at any of the three scales, the worker can also
+denoise a guide up to 1280 px on its long side. This requires sufficient memory
+and cached SCUNet weights on Metal or CUDA. It blends a limited
 correction into the original at native resolution, strongest away from edges.
 Without a compatible device, or with `--neural off`, the pipeline uses local
 filtering. Collections do not fetch weights. Input-dependent processing also
@@ -106,7 +108,7 @@ linked file separately if necessary. Export your picks before closing the
 page. The JSON contains filenames, preferences and notes, and can be imported
 in the same gallery. It does not replace photos or train a model.
 
-Use `--mode fast` for the earlier preset selector and shoot reuse. This retains
+Use `--mode fast` for faster preset selection and camera shoot reuse. This retains
 the old sibling destination `Family Photos - Enhanced`. Repeat the same options
 when resuming jobs or inspecting their queues. The single-image command has
 its own model and strength controls.
@@ -155,8 +157,9 @@ images private. They contain paths and may contain photo content.
 
 A 384 px overview measures exposure, contrast, colour and clipping. On larger
 images two native-resolution crops also measure texture and noise. The
-selector tries appropriate conventional presets, a bounded contrast curve, tone-dependent colour balance,
-and the original. With cached SCUNet weights, sufficient RAM and a compatible
+selector compares the original and Natural with eligible Portrait, Low light,
+Restore, contrast and colour balance edits. Landscape remains available for
+explicit single-photo and batch requests and for choices from older reviews. With cached SCUNet weights, sufficient RAM and a compatible
 Metal or CUDA GPU, noisy photos can also use a reusable isolated SCUNet worker.
 The collection command downloads no weights and excludes generative SeedVR2.
 To populate the SCUNet cache intentionally, run a single photo with
@@ -193,58 +196,37 @@ uv run spruce collection "./Family Photos" --mode fast --choose "1998/scan.png" 
 
 ### Fast mode shoot grouping
 
-Collection processing keeps up to 64 representative profiles in memory for
-one run. The first two similar photos must independently agree on a clear
-winner before PhotoSpruce tries just that edit against the original. Camera
-make/model and EXIF DateTimeOriginal within 30 minutes support a match.
-Camera-timed matches require the same resolution (allowing rotation), file type and eligible methods.
-Every match also checks exposure, contrast, noise, cast, edges, clipping and
-RGB histograms against the first representative, so a series cannot gradually
-drift away from it.
+Fast mode keeps up to 64 representative photos in memory as compact profiles
+for one run. Two photos must independently favour the same edit before a
+later photo can try just that edit against the original. A match requires
+the same camera, EXIF `DateTimeOriginal` within 30 minutes, matching dimensions
+(allowing rotation), file type and eligible methods. Exposure, contrast,
+noise, cast, edges, clipping and RGB histograms must remain close to the first
+photo in the group.
 
-File modification dates and export timestamps are ignored. Missing or
-implausible capture data and recognised scanner or editor tags trigger a
-visual-only path requiring three independent wins for an edit. Scan dimensions may
-differ by a factor of 1.18 per side and aspect ratios by roughly 8%.
-File type, portrait detection, colour balance eligibility and denoiser
-eligibility must agree. Channel distributions, tint and texture constrain
-matching. A previous winner must still be eligible on this photo. These groups
-stay separate from camera-timed ones. Unrecognised editors and incorrect
-camera clocks can still mislead the heuristic.
-
-Automatic selection checks each photo before looking for a group. If exposure,
-contrast, noise and cast have no potential gain under the scoring formula and
-there is no colour balance candidate, PhotoSpruce keeps the original immediately.
-These decisions set `individual_skip`, count skipped trials in `grouping.saved_trials`
-and do not train groups. Independent comparisons and manual choices bypass this
-check. As with grouped originals, no alternative is available for review.
-
-When two similar photos independently favour the original without a review
-flag, a later match with the same eligible methods can skip all edit previews.
-This requires a fresh check of the current photo. Even eliminating all exposure,
-contrast, noise and cast deficits without penalties must score below 0.5.
-Colour balance candidates always require evaluation. Skipped comparisons have
-no measured margin, alternative difference or numeric confidence. They cannot
-detect close alternatives that might otherwise trigger a review.
-
+Scans, recognised exports and photos without reliable capture data get an
+independent comparison. PhotoSpruce never reuses a decision to keep an original.
 A weak or unexpected preview score restores the remaining comparisons.
 After eight shortcuts the group gets another full comparison. A failed
-quality check retires the recommendation. Manual review choices do not
-train other photos. Only a method is reused. Pixels and adaptive settings
-are computed afresh. Camera names and dates stay out of grouping reports,
-although output photos can retain EXIF.
+quality check retires the recommendation. Each frame gets its own settings
+and full-size validation. Manual choices never train a group. Camera names
+and dates stay out of grouping reports, although output photos can retain EXIF.
 
 The per-image `grouping` report records the evidence, prior confirmations,
 shortcut and saved trials. With an edit shortcut the score margin compares the
 edit with the original only. Use `--independent` with a **fresh destination**
 to compare every eligible option. Existing completed files are still skipped.
-Run `uv run python tests/benchmark_shoots.py` to compare timings, trial counts
+Run `uv run python tests/eval/benchmark_shoots.py` to compare timings, trial counts
 and output bytes on 24 synthetic images including a lighting change.
 
 ### Measurements
 
-The report includes preview scores, before/after features, full-render gain,
-the selected method, review reasons, timings, hardware and available memory.
+The report includes scores, the selected method, review reasons, timings,
+hardware and available memory. Quality records regional measurements in
+`quality.before` and `quality.after`. Fast records preview features in
+`features` and `after`, plus full-render gain and shoot grouping. Existing
+queues keep their completed results. Use a new destination to rerun all
+photos with the current selection rules.
 `wall_s` is elapsed seconds. `cpu_s` estimates process-tree CPU seconds and
 `cpu_cores` is the average number of busy cores. `peak_rss_mb` samples summed
 resident memory every 150 ms and at boundaries. It can miss brief peaks or
@@ -254,7 +236,7 @@ GPU time includes transfer and worker startup. Do not add Metal and RSS figures
 as they can overlap. Run totals sum per-photo CPU and include scanning and
 pauses in wall time.
 
-Run `uv run python tests/benchmark_collection.py` for a reproducible synthetic
+Run `uv run python tests/orchestration/benchmark_collection.py` for a reproducible synthetic
 Fast mode benchmark. It compares rendered outputs against a known clean gradient using
 PSNR in dB, checks exact preservation and verifies the second run skips outputs.
 Higher PSNR indicates lower pixel error on this fixture. Real collections need
@@ -441,9 +423,38 @@ and the `photos/` directory. Review `git status` before committing.
 
 ## Development
 
+`python -m photospruce`, `spruce` and `enhance` all call `photospruce.main`.
+From Python, pass a list of arguments without the command name, for example
+`photospruce.main(["collection", "./photos", "--dry-run"])`. The return value
+is the command's exit code.
+
 `photospruce.enhancement.enhance_image` accepts an oriented Pillow image and
 returns RGB pixels. `enhance_file` handles orientation, alpha, metadata and
 file creation. Both use the same model and strength defaults as the CLI.
+
+### Finding the code
+
+| Task | Start here |
+| --- | --- |
+| Route commands and parse photo or collection options | `main.py`, `cli.py` |
+| Choose a preset, combine filters with AI, or render a collection candidate | `methods.py` |
+| Read, restore, compare and save images | `image/` |
+| Detect and correct colour casts | `color/` |
+| Load restoration models and run inference | `ai/` |
+| Serve the local viewer and build offline review galleries | `presentation/` |
+| Edit the viewer, review template or logo | `static/` |
+| Detect faces, build masks and find the YuNet model and licence | `faces/` |
+| Measure changes, rank candidates and flag edits for review | `eval/` |
+| Process batches, resume collections and run viewer jobs | `orchestration/` |
+| Configure defaults, paths, formats and model names | `config.py`, `constants.py` |
+| Trace events, measurements and local run history | `logging.py`, `metrics.py`, `db.py`, `history.py` |
+
+The collection queue in `orchestration/queue.py` belongs to one destination.
+The optional run history in `db.py` spans collections.
+
+Tests mirror the package tree. For example, run
+`uv run python -m unittest tests.eval.test_quality` to check Quality mode.
+Shared synthetic inputs and model substitutes live in `tests/support.py`.
 
 `make check` runs offline unit tests, Ruff linting and formatting checks.
 `make format` applies fixes. `make clean` removes build and test caches.
@@ -503,8 +514,8 @@ read is included in collection wall time. Metrics and event logs omit paths,
 raw errors, EXIF and image bytes. Treat exported data as private.
 
 Observations are batched every 25 photos and on completion. They include
-dimensions, input and result features, scores, confidence, grouping, review
-reasons and manual choices. Candidate stages include rendering and assessment.
+dimensions, input and result measurements, scores, review reasons and
+manual choices. Fast mode also includes confidence and grouping. Candidate stages include rendering and assessment.
 The CSV stages field stores elapsed seconds, process CPU seconds and end-of-stage
 RSS in MiB in that order. Stage RSS is a snapshot, not incremental memory use.
 Run CPU totals cover per-photo processing and can exclude database and startup

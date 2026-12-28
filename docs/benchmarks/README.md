@@ -28,11 +28,46 @@ A separate 24-frame test simulates a shoot with one exposure change. All 24 file
 
 The [real collection](../collection-validation.md) did not reproduce this speedup. The synthetic frames share dimensions, plausible capture times and similar visual content.
 
+## Follow-up checks after simplifying selection
+
+The timings above describe the earlier selector. The current camera shoot
+comparison needed 32 trials with reuse and 70 independently. All 24 outputs
+matched byte for byte. Elapsed times were 2.31 and 2.96 seconds respectively
+on one run. These are directional comparisons on a synthetic shoot.
+
+The visual-only matching and original-image shortcuts saved little on real
+scans. On a 100-scan sample, grouping saved eight of 312 trials. The separate
+check for an unchanged photo saved another 15. The combined time difference
+was under 2% and the outputs matched, so scans now get independent comparisons.
+
+On 60 example photos the earlier selector chose Landscape once, with a
+preview lead of 0.014 over Restore. It never won on the separate 100 scans.
+Fast now leaves Landscape to explicit requests. On the same 60 photos with
+neural inference disabled, the revised selector and per-thread detector cache
+reduced trial count from 186 to 169 and elapsed time from 12.51 to 10.44
+seconds. This timed a single pass per version, including decode and selection
+but excluding file writes. One result changed from Landscape to Restore.
+Both versions suggested eight reviews. The other 59 rendered images matched
+pixel for pixel. Selector scores do not measure human preference.
+
+### When the neural guide helps
+
+A separate CPU check used cached SCUNet weights with Conservative correction.
+It compared the previous neural guide against the local filters on three
+192 × 192 grayscale patterns, a ramp and two smooth sinusoidal surfaces.
+The guide improved PSNR by 2.68–2.90 dB over local filters on all three
+inputs with additive Gaussian noise (standard deviation 15, seed 5).
+It reduced PSNR by 0.05–0.63 dB on the ten JPEG cases that previously
+triggered it, across JPEG qualities 10 to 70. The reference was the clean
+pattern. Tone changes can also affect this score. This small check supports
+using grain to trigger SCUNet and keeping the local deblocking filter for
+JPEG artifacts. It does not establish a universal threshold for real scans.
+
 ## Reproduce from the repository root
 
 ```sh
-uv run python tests/benchmark_collection.py
-uv run python tests/benchmark_shoots.py
+uv run python tests/orchestration/benchmark_collection.py
+uv run python tests/eval/benchmark_shoots.py
 ```
 
 The test Mac had 12 logical CPUs, 16 GiB of shared memory, Apple Metal and cached SCUNet weights. Model availability and memory headroom can change the selected methods.

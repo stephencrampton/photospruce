@@ -25,9 +25,9 @@ seedvr2 = [
 ]
 
 [project.scripts]
-spruce = "photospruce.cli:main"
-enhance = "photospruce.cli:main"
-enhance-web = "photospruce.server:main"
+spruce = "photospruce:main"
+enhance = "photospruce:main"
+enhance-web = "photospruce.presentation.server:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -38,12 +38,12 @@ packages = ["photospruce"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/photospruce/*.py",
-    "/photospruce/assets/*",
-    "/photospruce/viewer.html",
-    "/photospruce/quality_review.html",
-    "/photospruce/logo.svg",
-    "/tests/*.py",
+    "/photospruce/**/*.py",
+    "/photospruce/faces/yunet.onnx",
+    "/photospruce/faces/yunet-LICENSE.txt",
+    "/photospruce/static/*.html",
+    "/photospruce/static/*.svg",
+    "/tests/**/*.py",
     "/Makefile",
     "/README.md",
     "/.python-version",

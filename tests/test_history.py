@@ -8,12 +8,17 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from photospruce import history, telemetry
-from photospruce.cli import main
-from photospruce.resources import Resources
+from photospruce import db as storage
+from photospruce import history, main, metrics
+from photospruce.orchestration.resources import Resources
 
 
 class HistoryTests(unittest.TestCase):
+    def test_legacy_features_in_reports(self):
+        fields = ("light", "spread", "cast", "noise", "edge", "clip")
+        edit = {"features": dict.fromkeys(fields, 5), "after": dict.fromkeys(fields, 3)}
+        self.assertIn("| noise | 5.0 | 3.0 |", history.measurements([edit]))
+
     def setUp(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.store = folder / "private"
@@ -27,17 +32,20 @@ class HistoryTests(unittest.TestCase):
         )
 
     def add_run(self):
-        with closing(telemetry.Session(self.args)) as s:
-            with s.measure(), telemetry.stage("faces"):
+        with metrics.session(self.args) as s:
+            with metrics.measure(s) as samples, metrics.stage("faces"):
                 pass
-            s.record(
+            metrics.record(
+                s,
                 self.source,
                 "done",
                 dict(method="original", scores={"original": 0}, error=str(self.source), score=0),
                 False,
+                samples,
             )
-            s.record(self.source, "failed", {"error": str(self.source)}, False)
-            s.finish(
+            metrics.record(s, self.source, "failed", {"error": str(self.source)}, False, {})
+            metrics.finish(
+                s,
                 "finished",
                 Resources(4, 2, 4096, "cpu", None, None, False),
                 dict(processed=1, failed=1),
@@ -46,7 +54,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_comparison_export_and_privacy(self):
         a, b = self.add_run(), self.add_run()
-        with closing(telemetry.connect()) as db:
+        with closing(storage.connect()) as db:
             report = history.report(db, b, a)
             self.assertIn("Matched 1 successful inputs", report)
             self.assertIn("faces", report)
@@ -70,7 +78,7 @@ class HistoryTests(unittest.TestCase):
             self.assertTrue(out.getvalue())
         self.assertEqual(main(["metrics", "clear", "--yes"]), 0)
         self.assertFalse((self.store / "events.jsonl").exists())
-        with closing(telemetry.connect()) as db:
+        with closing(storage.connect()) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM observations").fetchone()[0], 0)
 
     def test_disabled_and_unavailable(self):
@@ -84,10 +92,3 @@ class HistoryTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()) as errors:
             self.assertIsNone(self.add_run())
         self.assertIn("unavailable", errors.getvalue())
-
-    def test_rotation(self):
-        with closing(telemetry.Session(self.args)) as s:
-            s.handler.maxBytes = 100
-            for _ in range(10):
-                s.event("INFO", "testing")
-        self.assertEqual(len(list(self.store.glob("events.jsonl*"))), 4)

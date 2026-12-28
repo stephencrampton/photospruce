@@ -1,6 +1,6 @@
 # PhotoSpruce logo
 
-[Scalable logo](../photospruce/logo.svg) · [Original PNG](photospruce.png)
+[Scalable logo](../photospruce/static/logo.svg) · [Original PNG](photospruce.png)
 
 The viewer, favicon and project README use the SVG. It follows the spruce and
 camera aperture design of the original PNG, with solid colours, a transparent

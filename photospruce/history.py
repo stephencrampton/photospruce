@@ -9,7 +9,8 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
 
-from .telemetry import connect, directory
+from . import db as storage
+from . import logging
 
 
 def table(headers, rows):
@@ -20,20 +21,8 @@ def table(headers, rows):
 
 
 def observations(db, run):
-    for row in db.execute("SELECT * FROM observations WHERE run=? ORDER BY ordinal", (run,)):
+    for row in storage.observations(db, run):
         yield row, json.loads(row["detail"]), json.loads(row["stages"])
-
-
-def load(db, run):
-    if run is None:
-        row = db.execute(
-            "SELECT * FROM runs WHERE status='finished' ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-    else:
-        row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
-    if not row:
-        raise ValueError("No matching run")
-    return row
 
 
 def summary(db, run):
@@ -103,9 +92,30 @@ def compare(db, a, b):
     return f"Matched {len(pairs)} successful inputs by local ID. Method changes {edits}. Review status changes {flags}. Unmatched observations {sum(map(len, x.values())) + sum(map(len, y.values())) - 2 * len(pairs)}. Duplicate inputs are paired in processing order. These comparisons do not verify output bytes.\n\n"
 
 
+def measurements(edits):
+    """Summarize native Quality diagnostics or Fast features, including older histories."""
+    if not edits:
+        return ""
+    if "quality" in edits[0]:
+        pairs = [(edit["quality"]["before"], edit["quality"]["after"]) for edit in edits]
+        fields = ("black", "median", "white", "fine", "medium", "coarse", "block", "detail", "clip")
+    else:
+        pairs = [(edit["features"], edit["after"]) for edit in edits if "after" in edit]
+        fields = ("light", "spread", "cast", "noise", "edge", "clip")
+    if not pairs:
+        return ""
+    rows = []
+    for name in fields:
+        before = sum(a[name] for a, _ in pairs) / len(pairs)
+        after = sum(b[name] for _, b in pairs) / len(pairs)
+        rows.append([name, round(before, 5), round(after, 5)])
+    return table(["Edited photos only", "Mean input", "Mean before encoding"], rows)
+
+
 def report(db, run=None, baseline=None):
-    current = load(db, run)
-    runs = [current] if baseline is None else [load(db, baseline), current]
+    """Build a Markdown report, optionally matching photos to a baseline run."""
+    current = storage.load_run(db, run)
+    runs = [current] if baseline is None else [storage.load_run(db, baseline), current]
     summaries = [summary(db, r) for r in runs]
     text = f"# PhotoSpruce run {current['id']}\n\n" + table(
         summaries[0].keys(), [s.values() for s in summaries]
@@ -122,17 +132,9 @@ def report(db, run=None, baseline=None):
         edits = [
             d
             for p, d, _ in observations(db, r["id"])
-            if p["status"] != "failed" and p["method"] != "original" and "after" in d
+            if p["status"] != "failed" and p["method"] != "original"
         ]
-        if edits:
-            rows = []
-            for feature in ("light", "spread", "cast", "noise", "edge", "clip"):
-                means = [
-                    sum(d[side][feature] for d in edits) / len(edits)
-                    for side in ("features", "after")
-                ]
-                rows.append([feature, *[round(x, 5) for x in means]])
-            text += table(["Edited photos only", "Mean input", "Mean before encoding"], rows)
+        text += measurements(edits)
         text += bottlenecks(db, r["id"])
     return (
         text
@@ -141,6 +143,7 @@ def report(db, run=None, baseline=None):
 
 
 def main(argv, markdown=False):
+    """Handle metrics commands and optional Markdown output from spruce report."""
     parser = argparse.ArgumentParser(prog="spruce report" if markdown else "spruce metrics")
     if markdown:
         parser.add_argument("--compare", type=int)
@@ -155,7 +158,7 @@ def main(argv, markdown=False):
     parser.add_argument("--run", type=int)
     args = parser.parse_args(argv)
     try:
-        with closing(connect()) as db:
+        with closing(storage.connect()) as db:
             if markdown:
                 text = report(db, args.run, args.compare)
                 if args.output:
@@ -174,22 +177,16 @@ def main(argv, markdown=False):
                 print(
                     table(
                         ["Run", "UTC", "Version", "Mode", "Status", "Wall s"],
-                        db.execute(
-                            "SELECT id,started,version,mode,status,round(wall,3) FROM runs ORDER BY id DESC"
-                        ),
+                        storage.history(db),
                     )
                 )
             elif args.action == "clear":
                 if not args.yes or args.run is not None:
                     parser.error("Use clear --yes to erase all local history and event logs")
-                with db:
-                    db.execute("DELETE FROM observations")
-                    db.execute("DELETE FROM runs")
-                    db.execute("DELETE FROM settings")
-                for suffix in ("", ".1", ".2", ".3"):
-                    (directory() / ("events.jsonl" + suffix)).unlink(missing_ok=True)
+                storage.clear(db)
+                logging.clear()
             else:
-                run = load(db, args.run)
+                run = storage.load_run(db, args.run)
                 if args.action == "summary":
                     print(json.dumps(summary(db, run), indent=2))
                 elif args.action == "bottlenecks":
@@ -199,11 +196,7 @@ def main(argv, markdown=False):
                     writer.writerow(
                         ["run", "ordinal", "image", "status", "method", "detail", "stages"]
                     )
-                    writer.writerows(
-                        db.execute(
-                            "SELECT * FROM observations WHERE run=? ORDER BY ordinal", (run["id"],)
-                        )
-                    )
+                    writer.writerows(storage.observations(db, run["id"]))
     except (OSError, sqlite3.Error, ValueError) as exc:
         parser.exit(1, f"PhotoSpruce history unavailable ({exc})\n")
     return 0

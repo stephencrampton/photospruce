@@ -1,37 +1,22 @@
-"""Command-line interface and bounded batch processing."""
+"""Argument parsing for photo and collection jobs."""
 
 import argparse
+import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 
-import cv2
-from PIL import Image
-
-from .comparison import compare_models, model_sheet_path
-from .enhancement import (
-    AI_PRESETS,
-    DEFAULT_MODEL,
-    DEFAULT_STRENGTH,
-    MODELS,
-    PRESETS,
-    checkpoint,
-    enhance_file,
-    finish,
-    prepare,
-    validate,
-    write_results,
-)
-from .faithful import analyze
-from .inference import DEFAULT_TIMEOUT, MODEL_LABELS, read_result, run_model
-from .photos import INPUTS, check_output, comparison_path, enhanced_path, load_photo
-
-ERRORS = (OSError, ValueError, RuntimeError, Image.DecompressionBombError, SyntaxError, cv2.error)
+from .config import DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT, LOG_LEVELS
+from .main import main
+from .methods import AI_PRESETS, MODELS, PRESETS
+from .metrics import report_stats
+from .orchestration.batch import ERRORS, run
 
 
 def parser() -> argparse.ArgumentParser:
+    """Build the shared parser for a single photo or a batch directory."""
     cli = argparse.ArgumentParser(
+        prog="python -m photospruce" if Path(sys.argv[0]).name == "__main__.py" else None,
         description="Enhance photos locally with PhotoSpruce.",
         epilog="Run 'spruce web' to start the local viewer or 'spruce collection --help' for folders.",
     )
@@ -79,174 +64,8 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
-def sources(args):
-    if not args.batch:
-        return [args.image]
-    if args.output:
-        raise ValueError("Use --output-dir with --batch.")
-    files = sorted(
-        p
-        for p in args.image.iterdir()
-        if p.is_file()
-        and p.suffix.lower() in INPUTS
-        and not p.stem.lower().endswith(("_enhanced", "_comparison", "_preview"))
-    )
-    if not files:
-        raise ValueError("No supported photos in this directory.")
-    return files
-
-
-def report(output, comparisons):
-    print(output)
-    if comparisons:
-        print(comparison_path(output))
-
-
-def run_group(jobs, args, preset, comparisons):
-    """Stage individually decoded photos, then load one model per group."""
-    failures = 0
-    with tempfile.TemporaryDirectory(prefix="photo-batch-") as directory:
-        root = Path(directory)
-        inputs = root / "inputs"
-        inputs.mkdir()
-        ready = []
-        for index, (source, output) in enumerate(jobs):
-            try:
-                modified = source.stat().st_mtime_ns
-                image = load_photo(source, args.preview)
-                prepare(image.convert("RGB"), preset).save(inputs / f"{index}.png")
-                ready.append((index, source, output, modified))
-                del image
-            except ERRORS as exc:
-                (inputs / f"{index}.png").unlink(missing_ok=True)
-                print(f"{source}: {exc}", file=sys.stderr)
-                failures += 1
-        if not ready:
-            return failures
-        try:
-            run_model(
-                inputs,
-                root / "out_{input_name}.png",
-                low_ram=args.low_ram,
-                timeout=args.timeout,
-                model=checkpoint(preset),
-            )
-        except ERRORS as exc:
-            print(f"Batch inference: {exc}", file=sys.stderr)
-        for index, source, output, modified in ready:
-            try:
-                if source.stat().st_mtime_ns != modified:
-                    raise ValueError("Input changed during inference. Please retry.")
-                original = load_photo(source, args.preview)
-                with Image.open(inputs / f"{index}.png") as prepared:
-                    ai = read_result(root / f"out_{index}.png", prepared.size)
-                    target = finish(prepared, ai, preset)
-                    write_results(original, target, output, args.strength, comparisons)
-                report(output, comparisons)
-            except ERRORS as exc:
-                print(f"{source}: {exc}", file=sys.stderr)
-                failures += 1
-    return failures
-
-
-def run(args) -> int:
-    model = args.preset or args.model
-    comparisons = tuple(args.strengths or ([args.strength] if args.compare else []))
-    if args.compare_models and comparisons:
-        raise ValueError(
-            "Choose --compare-models alone or use --compare / --strengths for one model."
-        )
-    preset = validate(model, args.strength, args.timeout, comparisons)
-    if args.preview is not None and args.preview < 1:
-        raise ValueError("Preview size must be positive.")
-    files = sources(args)
-    if args.output_dir and not args.dry_run:
-        args.output_dir.mkdir(parents=True, exist_ok=True)
-    pending = []
-    failures = 0
-    grouped = args.batch and preset in AI_PRESETS and any((args.strength, *comparisons))
-    for i, source in enumerate(files, 1):
-        if args.batch:
-            print(f"[{i}/{len(files)}] {source.name}", file=sys.stderr, flush=True)
-        naming = model_sheet_path if args.compare_models else enhanced_path
-        output = args.output or naming(source, args.preview is not None)
-        if args.output_dir:
-            output = args.output_dir / output.name
-        try:
-            if args.dry_run:
-                photo = load_photo(source, args.preview)
-                stats = analyze(photo)
-                description = ", ".join(MODEL_LABELS) if args.compare_models else preset
-                print(
-                    f"{source} ({photo.width}x{photo.height}, brightness {stats.brightness:.0f}, "
-                    f"noise {stats.noise:.1f}) -> {output} [{description}, {args.strength:.0%}]"
-                    + (" [exists]" if output.exists() else "")
-                )
-            elif args.compare_models:
-                results = compare_models(
-                    load_photo(source, args.preview),
-                    output,
-                    strength=args.strength,
-                    timeout=args.timeout,
-                    low_ram=args.low_ram,
-                    progress=lambda key: print(
-                        f"Running {MODEL_LABELS[key]}…", file=sys.stderr, flush=True
-                    ),
-                )
-                for key, message in results.errors.items():
-                    print(f"{source} ({key}): {message}", file=sys.stderr)
-                failures += int(bool(results.errors))
-                print(output, *results.files.values(), sep="\n")
-            elif grouped:
-                check_output(output)
-                if comparisons:
-                    check_output(comparison_path(output))
-                pending.append((source, output))
-                if len(pending) == 4:
-                    group, pending = pending, []
-                    failures += run_group(group, args, preset, comparisons)
-            else:
-                enhance_file(
-                    source,
-                    model=model,
-                    strength=args.strength,
-                    output=output,
-                    preview=args.preview,
-                    strengths=comparisons,
-                    low_ram=args.low_ram,
-                    timeout=args.timeout,
-                )
-                report(output, comparisons)
-        except ERRORS as exc:
-            print(f"PhotoSpruce: {source}: {exc}", file=sys.stderr)
-            failures += 1
-    if pending:
-        failures += run_group(pending, args, preset, comparisons)
-    if args.batch:
-        print(f"{len(files)} photos, {failures} failed", file=sys.stderr)
-    return int(bool(failures))
-
-
-def main(argv=None) -> int:
-    if argv is None:
-        argv = sys.argv[1:]
-    if argv and argv[0] in ("metrics", "report"):
-        from .history import main as history
-
-        return history(argv[1:], markdown=argv[0] == "report")
-    if argv[:1] == ["review"]:
-        from .review import main as review
-
-        return review(argv[1:])
-    if argv[:1] == ["collection"]:
-        from .collection import main as collection
-
-        return collection(argv[1:])
-    if argv == ["web"]:
-        from .server import main as serve
-
-        serve()
-        return 0
+def photos(argv):
+    """Run a photo command and report optional process statistics, including on failure."""
     cli = parser()
     args = cli.parse_args(argv)
     start = time.monotonic()
@@ -259,17 +78,86 @@ def main(argv=None) -> int:
             report_stats(time.monotonic() - start)
 
 
-def report_stats(elapsed: float) -> None:
-    message = f"Elapsed {elapsed:.2f}s"
-    if sys.platform in {"darwin", "linux"}:
-        import resource
+def collection(argv):
+    """Check collection options and run paired corrections as separate jobs."""
+    from .orchestration.collection import execute
 
-        divisor = 1024**2 if sys.platform == "darwin" else 1024
-        for name, scope in (("CLI", resource.RUSAGE_SELF), ("child", resource.RUSAGE_CHILDREN)):
-            peak = resource.getrusage(scope).ru_maxrss / divisor
-            if peak:
-                message += f", {name} peak RSS {peak:.0f} MiB"
-    print(message, file=sys.stderr)
+    parser = argparse.ArgumentParser(prog="spruce collection")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("-o", "--output-dir", type=Path)
+    parser.add_argument(
+        "--action",
+        choices=["run", "pause", "resume", "cancel", "status", "report", "review"],
+        default="run",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["quality", "fast"],
+        default="quality",
+        help="Quality (default) uses regional restoration. Fast runs the previous preset selector.",
+    )
+    parser.add_argument(
+        "--correction",
+        choices=["conservative", "aggressive", "both"],
+        default="conservative",
+        help="Quality strength. Both runs two separate sibling jobs in sequence.",
+    )
+    parser.add_argument(
+        "--dehaze",
+        choices=["auto", "on", "off"],
+        default="auto",
+        help="Control black-level and local haze correction in Quality mode.",
+    )
+    parser.add_argument(
+        "--neural",
+        choices=["auto", "off"],
+        default="auto",
+        help="Permit cached SCUNet when resources and image evidence allow.",
+    )
+    parser.add_argument("--choose", nargs=2, metavar=("RELATIVE_PATH", "METHOD"))
+    parser.add_argument(
+        "--foreground", action="store_true", help="Use normal priority and all OpenCV threads"
+    )
+    parser.add_argument(
+        "--background", action="store_true", help="Detach and log progress in the destination"
+    )
+    parser.add_argument(
+        "--independent",
+        action="store_true",
+        help="Compare every eligible method for each photo without shoot reuse",
+    )
+    parser.add_argument(
+        "--no-metrics", action="store_true", default=os.getenv("PHOTOSPRUCE_METRICS") == "0"
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=LOG_LEVELS,
+        default=os.getenv("PHOTOSPRUCE_LOG_LEVEL", "info").lower(),
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    if args.log_level not in LOG_LEVELS:
+        parser.error("Invalid log level")
+    if args.background and (args.foreground or args.choose or args.action != "run"):
+        parser.error("--background starts a normal collection run")
+    if args.choose and args.action != "run":
+        parser.error("Use --choose separately from --action")
+    if args.mode == "fast" and (
+        args.dehaze != "auto" or args.correction != "conservative" or args.neural != "auto"
+    ):
+        parser.error("--correction, --dehaze and --neural are Quality options")
+    if args.correction == "both":
+        if args.output_dir or args.choose or args.background or args.action != "run":
+            parser.error(
+                "Use a single correction for custom destinations, background jobs and job actions"
+            )
+        for level in ("conservative", "aggressive"):
+            args.correction = level
+            result = execute(args)
+            if result:
+                return result
+        return 0
+    return execute(args)
 
 
 if __name__ == "__main__":

@@ -63,4 +63,4 @@ clean:
 	find photospruce tests -type f -name '*.pyc' -delete
 
 api:
-	"$(UV)" run --locked python -m photospruce.server
+	"$(UV)" run --locked python -m photospruce.presentation.server
