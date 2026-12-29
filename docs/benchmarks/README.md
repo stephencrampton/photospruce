@@ -25,16 +25,35 @@ and green detail. The bright paper also looks yellow. Quality estimates the
 missing blue at different brightness levels and tapers the adjustment around
 faces. The original colours of clipped areas remain uncertain.
 
-The median CIELAB b* value was +37 for the input, +25 for the previous
-Aggressive export and +9 for the revised Aggressive export on a Mac using
-Metal. Positive b* indicates yellow. This comparison tracks the tint of this
-one scan. A neutral median would be a poor goal for intentionally warm scenes.
+The median CIELAB b* value went from +37 in the input to +25 in the early
+Aggressive export, +9 after the blue correction and +8 with shadow recovery.
+Positive b* indicates yellow. These numbers describe JPEGs from one scan.
+A neutral median would be a poor goal for intentionally warm scenes.
+
+The table compares native measurements before JPEG encoding on a Mac with
+Metal. Both edits used Aggressive and the local filters. The middle column
+uses commit `04bd084`. Both edits passed at full strength.
+
+| Measurement | Input | Colour fix | Colour fix and shadow recovery |
+| --- | ---: | ---: | ---: |
+| Median brightness out of 255 | 70 | 45 | 63 |
+| Median facial brightness out of 255 | 117 | 105 | 117 |
+| Fine grain | 1.52 | 0.90 | 0.71 |
+| Medium grain | 2.01 | 1.41 | 1.01 |
+| Coarse grain | 1.93 | 1.83 | 1.56 |
+| Facial edge strength | 15.13 | 25.53 | 22.35 |
+| Face compatibility | 1.00 | 0.957 | 0.979 |
+
+The new edit preserves the original facial brightness. Facial edges are less
+pronounced than in the earlier, darker edit and still stronger than in the
+input. Grain estimates use the same low-detail regions in all three versions.
 
 Run `uv run python -m unittest tests.color.test_blue_loss` to check both
-correction levels, the colour of the paper, facial detail and compatibility.
+correction levels, the colour of the paper, grain, brightness and facial detail.
 The synthetic cases check that the strong treatment skips uniform sepia,
 neutral whites and conflicting colour evidence. `make test-mobile` compares
-the same scan on iPhone and iPad simulators with the Mac.
+the same scan on iPhone and iPad simulators with the Mac. Both settings matched
+the Mac pixel for pixel on the iPhone 17 and iPad (A16) simulators.
 
 ## Does reusing a method save work?
 

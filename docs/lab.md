@@ -37,6 +37,22 @@ under `skipped`.
   with a weak score for review. Other treatments need positive gain.
   Review flags can remain on the winner.
 
+## Checking shadows and grain
+
+Run `uv run spruce lab docs/benchmarks/fixtures/birthday-cast.jpg --correction aggressive`.
+Compare `trials.original.diagnostics` with `trials.regional.diagnostics`. Check
+`median` and `face_light` for brightness, `clip` for lost headroom and `fine`,
+`medium`, `coarse` and `color_noise` for grain. Inspect the photo alongside
+these values because smoothing can reduce both grain and fine detail.
+See the [measured results](benchmarks/README.md#birthday-scan).
+
+Quality collection reports include `quality.plan.shadow_lift`, the maximum
+additional lift in 8-bit levels before validation and blending. This curve
+peaks at level 64 and leaves black and values of 192 or higher unchanged.
+It responds to a dark median with bright highlights and enough separation
+between the median and black level. A value of zero leaves the existing
+low-light and exposure adjustments available.
+
 ## Checking facial detail
 
 Use `uv run spruce lab portrait.png --correction aggressive` and compare

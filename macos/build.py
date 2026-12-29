@@ -157,6 +157,7 @@ def smoke_test(resources: Path, work: Path) -> None:
     sample = work / "Sample Photos"
     sample.mkdir()
     shutil.copyfile(ROOT / "docs/benchmarks/fixtures/faded-before.png", sample / "Test.png")
+    shutil.copyfile(ROOT / "docs/benchmarks/fixtures/birthday-cast.jpg", sample / "Birthday.jpg")
     events = subprocess.check_output(
         [
             resources / "runtime" / PYTHON,
@@ -173,14 +174,20 @@ def smoke_test(resources: Path, work: Path) -> None:
         cwd=work,
         text=True,
     )
-    last = json.loads(events.splitlines()[-1])
-    if (
-        not last.get("upscale_backend")
-        or not last.get("result")
-        or not Path(last["result"]).is_file()
-        or last["unchanged"]
-    ):
-        raise RuntimeError(f"Bundled photo enhancement failed: {last}")
+    listing, *results = map(json.loads, events.splitlines())
+    if len(results) != 2 or len(listing["photos"]) != 2:
+        raise RuntimeError("Bundled engine did not process both test photos")
+    for result in results:
+        if (
+            result.get("upscale_backend") in (None, "bicubic")
+            or not result.get("result")
+            or not Path(result["result"]).is_file()
+            or result["unchanged"]
+        ):
+            raise RuntimeError(f"Bundled photo enhancement failed: {result}")
+        if Path(listing["photos"][result["index"]]).name == "Birthday.jpg":
+            if (result.get("face_compatibility") or 0) < 0.92:
+                raise RuntimeError(f"Failed birthday scan face check: {result}")
 
 
 def build(work: Path) -> None:

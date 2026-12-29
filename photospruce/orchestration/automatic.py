@@ -73,6 +73,7 @@ def needs_work(d: Diagnostics, plan: Plan) -> bool:
         return False
     return (
         (plan.strength == 1 and d.white - d.black >= 12)
+        or plan.shadow_lift >= 1
         or plan.haze > 0.04
         or d.white < 226
         or d.grain > 1

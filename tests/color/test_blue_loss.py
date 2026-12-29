@@ -34,9 +34,14 @@ class BlueLossTests(unittest.TestCase):
                     self.assertEqual(quality["faces"], 1)
                     self.assertEqual(quality["mix"], 1)
                     self.assertGreaterEqual(report["face_compatibility"], REVIEW_COMPATIBILITY)
-                    self.assertGreater(
-                        quality["after"]["face_detail"], quality["before"]["face_detail"]
-                    )
+                    before, after = quality["before"], quality["after"]
+                    self.assertGreater(quality["plan"]["shadow_lift"], 0)
+                    self.assertGreaterEqual(after["median"], before["median"] - 10)
+                    self.assertLessEqual(abs(after["face_light"] - before["face_light"]), 5)
+                    self.assertLess(after["clip"], before["clip"])
+                    for scale in ("fine", "medium", "coarse", "color_noise"):
+                        self.assertLess(after[scale], before[scale] * 0.9, scale)
+                    self.assertGreater(after["face_detail"], before["face_detail"])
                     current = yellow(result)
                     self.assertLess(current, previous)
                     self.assertGreaterEqual(current, 0)

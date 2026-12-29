@@ -128,6 +128,18 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(json.loads(self.cli()[-1])["skipped"], 1)
         self.assertEqual(json.loads(self.cli("--correction", "aggressive")[-1])["skipped"], 1)
 
+    def test_shadow_update_does_not_resume_pre_update_quality_jobs(self):
+        with patch(
+            "photospruce.orchestration.collection.recipe",
+            return_value="quality-v4:aggressive:auto:auto",
+        ):
+            self.cli()
+        previous = self.out / "nested" / "photo.png"
+        saved = previous.read_bytes()
+        self.cli(code=1)
+        self.assertEqual(previous.read_bytes(), saved)
+        self.cli("-o", self.out.parent / "fresh")
+
     def test_quality_review(self):
         ramp(0.5, 62).save(self.source)
         with patch("photospruce.eval.quality.unsafe", return_value="lost detail"):

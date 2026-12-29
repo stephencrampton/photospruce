@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from ..color.balance import Balance
     from ..eval.diagnostics import Box, Diagnostics, Regions
 
+MAX_SHADOW_LIFT = 22.0
+
 
 @dataclass
 class Plan:
@@ -31,6 +33,7 @@ class Plan:
     sharpen: float
     vibrance: float
     monochrome: bool
+    shadow_lift: float = 0.0
 
 
 def unit(x):
@@ -60,6 +63,13 @@ def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
     mono = bool(d.color < 7.3)
     grain = unit((max(d.grain, d.color_noise * 2) - 0.65) / 3)
     blocking = unit((d.block - 0.24) / 0.83)
+    # Bright reflections can prevent the normal low-light lift even when most
+    # of a scan is dark. Require shadow separation above the measured noise.
+    shadows = (
+        unit((108 - d.median) / 40)
+        * unit((d.white - 205) / 32)
+        * unit((d.median - d.black - max(6, 3 * d.grain)) / 22)
+    )
     return Plan(
         strength,
         float(haze * strength),
@@ -70,6 +80,7 @@ def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
         if mono
         else float(strength * ((0.36 if strong else 0.14) + 0.4 * unit((22 - d.color) / 13))),
         mono,
+        float(MAX_SHADOW_LIFT * strength * shadows),
     )
 
 
@@ -91,6 +102,10 @@ def tone_curve(d: Diagnostics, plan: Plan) -> np.ndarray:
         # S-curve with fixed black/white endpoints. Spare lifted shadows on dark scans.
         amount = 9 * unit((hi - lo) / 105)
         curve -= amount * np.sin(2 * np.pi * curve / 255) * (1 - 0.75 * lift)
+    if plan.shadow_lift:
+        # Smooth peak at level 64. Leave black and highlights above 192 fixed.
+        t = unit(curve / 192)
+        curve += plan.shadow_lift * (6.75 * t * (1 - t) ** 2) ** 2
     return curve.astype(np.float32)
 
 
@@ -156,6 +171,13 @@ def deblock(src: np.ndarray, strength: float) -> np.ndarray:
     return np.rint(arr).astype(np.uint8)
 
 
+def shadow_smoothing(d: Diagnostics, plan: Plan, pred: np.ndarray | None) -> float:
+    """Scale the extra local pass with the lift and grain, skipping neural guides."""
+    if pred is not None or not plan.shadow_lift:
+        return 0.0
+    return float(plan.shadow_lift / MAX_SHADOW_LIFT * unit((d.grain - 0.8) / 1.4))
+
+
 def clean_tile(
     src: np.ndarray, pred: np.ndarray | None, d: Diagnostics, plan: Plan
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -197,6 +219,14 @@ def clean_tile(
         flat = cv2.GaussianBlur(arr, (0, 0), sigma)
         amount = np.maximum(extra, plan.haze * 0.35 * unit((98 - low.astype(np.float32)) / 40))
         arr += np.clip(flat - arr, -38, 38) * (amount * (1 - 0.98 * edges))[:, :, None]
+    # Shadow lift can reveal coarse grain. Estimate the local background at
+    # half resolution and limit smoothing to flat shadows without a neural guide.
+    if strength := shadow_smoothing(d, plan, pred):
+        shadow = unit((145 - low.astype(np.float32)) / 60)
+        weight = 0.78 * strength * shadow * (1 - edges) ** 2
+        base = cv2.GaussianBlur(cv2.pyrDown(arr), (0, 0), 2.5)
+        flat = cv2.pyrUp(base, dstsize=(arr.shape[1], arr.shape[0]))
+        arr += np.clip(flat - arr, -10, 10) * weight[:, :, None]
     return arr.astype(np.float32, copy=False), edges
 
 
@@ -282,7 +312,8 @@ def restore(
     offset = channel_offsets(small, cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), d, plan)
     curve = tone_curve(d, plan)
     step = 896
-    halo = 64 if screen else 32
+    # The half-resolution shadow filter needs additional neighbouring pixels.
+    halo = 64 if screen or shadow_smoothing(d, plan, pred) else 32
     positions = [(left, top) for top in range(0, h, step) for left in range(0, w, step)]
 
     def render(position):

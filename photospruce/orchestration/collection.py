@@ -34,7 +34,7 @@ def recipe(args: Namespace) -> str:
     scale = ":2x" if args.upscale else ""
     if args.mode == "fast":
         return f"2:{COLLECTION_STRENGTH}" + (":2x-v2" if args.upscale else "")
-    return f"quality-v4:{args.correction}:{args.dehaze}:{args.neural}{scale}"
+    return f"quality-v5:{args.correction}:{args.dehaze}:{args.neural}{scale}"
 
 
 def process(

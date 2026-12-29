@@ -48,7 +48,7 @@ You don't need to install Python or the Mac app separately.
    **Trust** if you recognize the account. Confirm, restart if prompted,
    then open **PhotoSpruce** again.
 6. **Try a photo.** Tap **Choose Photo**. Leave **Aggressive** selected for
-   richer colour, crisper edges and [facial detail recovery](#facial-detail-and-compatibility), or choose **Conservative**
+   richer colour, clearer shadows and [facial detail recovery](#facial-detail-and-compatibility), or choose **Conservative**
    for a gentler edit. Optionally enable **AI 2×**, then tap **Enhance Photo**. Drag the split divider or pinch
    to zoom. Tap **Save a Copy** and allow adding to Photos when asked.
    **Original kept** means the checks found no safe improvement. No duplicate
@@ -349,8 +349,9 @@ uv run spruce collection "./Family Photos" --action status
 
 The collection default is **Quality** with aggressive corrections. The output
 is a sibling named `Family Photos-enhanced-aggressive`. Use `--correction conservative`
-for a gentler edit. The face checks change the collection recipe. Use a fresh
-destination with `-o` for Quality or 2× jobs created with an earlier version.
+for a gentler edit. The updated colour and shadow corrections use Quality
+recipe v5. To reprocess a collection started with an older Quality recipe,
+choose a fresh destination with `-o`. This also applies to Quality with AI 2×.
 Existing results remain intact.
 
 ```sh
@@ -388,6 +389,13 @@ even bright areas look yellow. It estimates a separate correction across
 brightness levels and reduces large colour shifts around detected faces.
 Uniform sepia and scenes with neutral whites skip this stronger treatment.
 See the [birthday scan regression test](docs/benchmarks/README.md#birthday-scan).
+
+Bright candles or reflections can occur in a mostly dark photo. Quality now
+lifts the shadows in these scenes when the darker tones show enough variation
+above the grain. The extra lift fades to zero at black and in the highlights.
+Without a neural guide, the engine also smooths grain in flat shadow areas
+while protecting edges. Both corrections run automatically in Quality mode.
+Conservative uses a smaller lift. Neither setting can recover detail from solid black.
 
 Where the cast agrees across several brightness bands, the pipeline also uses
 a partial CIELAB correction. On heavily textured prints, repeated horizontal
@@ -733,8 +741,9 @@ ICC profiles. It does not preserve all XMP, IPTC, HDR or multi-image data.
 EXIF can include GPS coordinates. Check metadata before sharing.
 
 Processing is local. Model downloads need the internet. Files saved in iCloud
-Drive may sync through macOS. The repository ignores supported photo formats
-and the `photos/` directory. Review `git status` before committing.
+Drive may sync through macOS. Git ignores the `photos/` directory and supported
+photo formats except for the app artwork and approved benchmark fixtures.
+Review `git status` before committing.
 
 ## Development
 
@@ -751,8 +760,9 @@ file creation. Both use the same model and strength defaults as the CLI.
 
 `make mac` compiles the SwiftUI window and embeds uv's relocatable Python
 3.12 runtime with the image dependencies pinned in `uv.lock`. It signs the app
-locally, runs a sample folder through the bundled interpreter, then creates and
-verifies `dist/PhotoSpruce.dmg`. The build uses temporary staging and leaves
+locally, checks the faded ramp and birthday scan with AI 2× through the bundled
+interpreter, then creates and verifies `dist/PhotoSpruce.dmg`. The test photos
+stay outside the app. The build uses temporary staging and leaves
 the Python development environment alone. `make clean` deletes the DMG.
 
 ### Finding the code
@@ -787,7 +797,7 @@ Shared synthetic inputs and model substitutes live in `tests/support.py`.
 
 `make check` runs offline unit tests, Ruff linting and formatting checks.
 `make format` applies fixes. `make clean` removes build and test caches.
-The suite uses synthetic inputs and mocked inference. For a real model
+The suite includes synthetic inputs, a public scan and mocked inference. For a real model
 check, use a small preview with `--stats --compare`. Review real scans,
 portraits and well-exposed originals separately before changing defaults.
 
