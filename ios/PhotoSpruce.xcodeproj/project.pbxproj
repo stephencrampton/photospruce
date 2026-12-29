@@ -60,6 +60,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000011 /* Build configuration list for PBXNativeTarget "PhotoSpruce" */;
 			buildPhases = (
+				A00000000000000000000017 /* Embed Python engine */,
 				A00000000000000000000008 /* Sources */,
 				A00000000000000000000009 /* Frameworks */,
 				A0000000000000000000000A /* Resources */,
@@ -113,6 +114,32 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A00000000000000000000017 /* Embed Python engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/embed.py",
+				"$(SRCROOT)/dependencies.json",
+				"$(SRCROOT)/../apple/engine.txt",
+				"$(SRCROOT)/../photospruce/",
+				"$(SRCROOT)/../LICENSE",
+			);
+			name = "Embed Python engine";
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/PhotoSprucePython/",
+				"$(SRCROOT)/../build/mobile-deps/",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/python/",
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/python3 -I -B \"$SRCROOT/embed.py\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A00000000000000000000008 /* Sources */ = {

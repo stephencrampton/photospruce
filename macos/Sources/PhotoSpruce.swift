@@ -149,6 +149,8 @@ struct Workspace: View {
                         Text(level.title).tag(level)
                     }
                 }.labelsHidden().pickerStyle(.segmented).fixedSize().help(session.correction.hint)
+                Toggle("AI 2×", isOn: $session.upscale).toggleStyle(.checkbox)
+                    .help("Double width and height using on-device AI. Up to 20 MP input.")
                 if session.isFolder {
                     Toggle("Include subfolders", isOn: Binding(
                         get: { session.includeSubfolders }, set: session.setIncludeSubfolders
@@ -186,6 +188,6 @@ struct Workspace: View {
                     .disabled(session.current == nil)
                     .keyboardShortcut(.return, modifiers: .command)
             }
-        }.padding(.horizontal, 22).frame(height: 84)
+        }.padding(.horizontal, 22).frame(height: 108)
     }
 }

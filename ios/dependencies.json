@@ -1,0 +1,18 @@
+{
+  "python": "https://github.com/beeware/Python-Apple-support/releases/download/3.13-b20/Python-3.13-iOS-support.b20.tar.gz#sha256=817b564fc4cc89be39ae1b165c8e1840efcbbfa3dfdd4e66dc2937319ce229a5",
+  "arm64_iphoneos": {
+    "numpy": "https://pypi.flet.dev/-/ver_XwJMy/numpy-2.4.6-1-cp313-cp313-ios_13_0_arm64_iphoneos.whl#sha256=667a847901e3e3ac16f958b96e3b9d5a8a59b5d70472a0a6222f3b760436be3d",
+    "pillow": "https://pypi.flet.dev/-/ver_vAb22/pillow-13.0.0-2-cp313-cp313-ios_13_0_arm64_iphoneos.whl#sha256=a04b6a5faa8320cc71a0dd0c520751dc45a8c6adca8d38a60e8adff15c15eed1",
+    "opencv-python": "https://pypi.flet.dev/-/ver_4PYRS/opencv_python-4.12.0.88-1-cp313-cp313-ios_13_0_arm64_iphoneos.whl#sha256=d641023ddd18d2ba1243851653453f25ebfece6abaff62213e581dafc9e8e513"
+  },
+  "arm64_iphonesimulator": {
+    "numpy": "https://pypi.flet.dev/-/ver_1x6qml/numpy-2.4.6-1-cp313-cp313-ios_13_0_arm64_iphonesimulator.whl#sha256=44421aee6bccd4eac71d4a9277b56b017dbe6a7a8c68f1abbab6aa1a7a668c24",
+    "pillow": "https://pypi.flet.dev/-/ver_131S7j/pillow-13.0.0-2-cp313-cp313-ios_13_0_arm64_iphonesimulator.whl#sha256=b2c7127cc1bc75393349fc2ae9d41a5e6ea0a5cc5241d10de3b092b6a819bf50",
+    "opencv-python": "https://pypi.flet.dev/-/ver_CPtEH/opencv_python-4.12.0.88-1-cp313-cp313-ios_13_0_arm64_iphonesimulator.whl#sha256=80c119ac6657f18b44b58b932e5ddff15b01b226b307fb52535f023a269b4176"
+  },
+  "x86_64_iphonesimulator": {
+    "numpy": "https://pypi.flet.dev/-/ver_255WcA/numpy-2.4.6-1-cp313-cp313-ios_13_0_x86_64_iphonesimulator.whl#sha256=cd90670592bd7e80f68aadcc255e9b77fb494e46320be9e3a871cd2e04f6edb6",
+    "pillow": "https://pypi.flet.dev/-/ver_1B1F16/pillow-13.0.0-2-cp313-cp313-ios_13_0_x86_64_iphonesimulator.whl#sha256=1a2f677981005abae0171faf9c90a89234dca4fd5be88371e2601fa79b22d178",
+    "opencv-python": "https://pypi.flet.dev/-/ver_1cvL7I/opencv_python-4.12.0.88-1-cp313-cp313-ios_13_0_x86_64_iphonesimulator.whl#sha256=acc2e647017c90ceb0c3dfa97271ca815ac7f87290fdf81dbc7bfe8e881ce29f"
+  }
+}

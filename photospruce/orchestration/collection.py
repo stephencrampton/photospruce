@@ -31,9 +31,11 @@ from .resources import Resources, detect
 
 def recipe(args: Namespace) -> str:
     """Identify settings that must match when a collection is resumed."""
+    scale = ":2x" if args.upscale else ""
     if args.mode == "fast":
-        return f"2:{COLLECTION_STRENGTH}"
-    return f"quality-v2:{args.correction}:{args.dehaze}:{args.neural}"
+        return f"2:{COLLECTION_STRENGTH}{scale}"
+    version = 3 if args.correction == "aggressive" else 2
+    return f"quality-v{version}:{args.correction}:{args.dehaze}:{args.neural}{scale}"
 
 
 def process(
@@ -76,6 +78,11 @@ def process(
         target, decision, review = select(
             image, worker if allow else None, cohort, forced, INPUTS[source.suffix.lower()]
         )
+    if args.upscale and forced != "original":
+        from ..image.upscale import upscale
+
+        target = upscale(target)
+        report.update(upscale_backend=target.info["upscale_backend"], output_dimensions=target.size)
     report["gpu_calls"] = worker.calls
     report.update(decision)
     expected = signature(source)
@@ -143,7 +150,7 @@ def run(
                 raise ValueError("Review no longer matches this input")
             queue.start_photo(db, key, fingerprint, choice)
             if hardware is None:
-                hardware = detect(not args.foreground)
+                hardware = detect(os.getenv("PHOTOSPRUCE_DETACHED") == "1" and not args.foreground)
                 print(json.dumps(asdict(hardware)), flush=True)
             report["hardware"] = asdict(hardware)
             with metrics.process_usage() as usage, metrics.measure(session) as samples:
@@ -203,14 +210,15 @@ def launch(root: Path, out: Path, folder: Path, args: Namespace) -> None:
             args.log_level,
             "--mode",
             args.mode,
-            "--correction",
-            args.correction,
+            *(["--correction", args.correction] if args.mode == "quality" else []),
             "--neural",
             args.neural,
             "--dehaze",
             args.dehaze,
         ]
     )
+    if args.upscale:
+        cmd.append("--upscale")
     if args.no_metrics:
         cmd.append("--no-metrics")
     if args.independent:

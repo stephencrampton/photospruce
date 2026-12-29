@@ -84,7 +84,9 @@ def run_group(
                 with Image.open(inputs / f"{index}.png") as prepared:
                     ai = read_result(root / f"out_{index}.png", prepared.size)
                     target = finish(prepared, ai, preset)
-                    write_results(original, target, output, args.strength, comparisons)
+                    write_results(
+                        original, target, output, args.strength, comparisons, args.upscale
+                    )
                 report(output, comparisons)
             except ERRORS as exc:
                 print(f"{source}: {exc}", file=sys.stderr)
@@ -100,6 +102,7 @@ def describe(source: Path, output: Path, preset: str, args: Namespace) -> None:
     print(
         f"{source} ({photo.width}x{photo.height}, brightness {stats.brightness:.0f}, "
         f"noise {stats.noise:.1f}) -> {output} [{description}, {args.strength:.0%}]"
+        + (" [AI 2x]" if args.upscale else "")
         + (" [exists]" if output.exists() else "")
     )
 
@@ -124,6 +127,8 @@ def run(args: Namespace) -> int:
     """Process files independently, grouping up to four AI inputs per subprocess."""
     model = args.preset or args.model
     comparisons = tuple(args.strengths or ([args.strength] if args.compare else []))
+    if args.compare_models and args.upscale:
+        raise ValueError("Choose a single preset or model for --upscale.")
     if args.compare_models and comparisons:
         raise ValueError(
             "Choose --compare-models alone or use --compare / --strengths for one model."
@@ -165,6 +170,7 @@ def run(args: Namespace) -> int:
                     output=output,
                     preview=args.preview,
                     strengths=comparisons,
+                    upscale=args.upscale,
                     low_ram=args.low_ram,
                     timeout=args.timeout,
                 )

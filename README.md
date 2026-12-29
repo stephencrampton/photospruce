@@ -2,7 +2,7 @@
 
 # PhotoSpruce
 
-Enhance a photo or a whole folder locally. Compare the results side by side
+Enhance a photo, an iPhone or iPad album, or a whole folder locally. Compare the results side by side
 or with a draggable divider. Originals stay untouched. Works with JPEG, PNG,
 HEIC and HEIF.
 
@@ -20,7 +20,8 @@ whether they improve a photo.
 
 You need a Mac with the full [Xcode app](https://developer.apple.com/xcode/),
 an Apple Account, and an iPhone or iPad running iOS or iPadOS 17 or later.
-The app runs on your device. You can skip Python and the Mac installer.
+The app processes photos on your device. Xcode bundles Python automatically.
+You don't need to install Python or the Mac app separately.
 
 1. **Open the project.** Download or clone this repository on your Mac.
    Keep the folders together and double-click `ios/PhotoSpruce.xcodeproj`.
@@ -37,15 +38,18 @@ The app runs on your device. You can skip Python and the Mac installer.
    [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/)**
    on the device, restart and confirm.
 4. **Run.** Click **▶** in Xcode or press **⌘R** to install PhotoSpruce.
-   You can then open it from the Home Screen.
+   Keep your Mac online for the first build while it downloads the verified
+   Python runtime and image libraries. You can then open PhotoSpruce from
+   the Home Screen. To update an existing installation, run this step again.
 5. **If you see “Untrusted Developer,”** dismiss the alert and keep your
    iPhone or iPad connected to the internet. On the device, open
    **Settings → General → VPN & Device Management**. Under **Developer App**,
    tap **Apple Development** for the account you used in Xcode. Only tap
    **Trust** if you recognize the account. Confirm, restart if prompted,
    then open **PhotoSpruce** again.
-6. **Try a photo.** Tap **Choose Photo**, select **Conservative** or
-   **Aggressive**, then **Enhance Photo**. Drag the split divider or pinch
+6. **Try a photo.** Tap **Choose Photo**. Leave **Aggressive** selected for
+   richer colour, crisper edges and deeper contrast, or choose **Conservative**
+   for a gentler edit. Optionally enable **AI 2×**, then tap **Enhance Photo**. Drag the split divider or pinch
    to zoom. Tap **Save a Copy** and allow adding to Photos when asked.
    **Original kept** means the checks found no safe improvement. No duplicate
    is saved.
@@ -53,15 +57,54 @@ The app runs on your device. You can skip Python and the Mac installer.
 With a [free Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account),
 reconnect and run again after seven days to renew signing.
 
-The mobile version processes one still photo at a time, up to 26 megapixels.
-It shares the Mac comparison viewer and implements Lab's global tone curve
-and a subset of its checks in Swift. It saves a new sRGB JPEG (PNG for
-transparency) without the original metadata or Live Photo motion. Use the Mac
-app for folders, regional correction, face-aware adjustments and denoising.
+### Enhance an album on iPhone or iPad
 
-To check compilation on a Mac without installing, run `make ios`.
-`make test-mobile` checks the Swift engine against Lab tone values and the
-dark and faded fixtures. The unsigned build needs signing before device use.
+1. Tap **Choose Album** or the stack icon. Choose the correction and optionally
+   enable **AI 2×**. Tap **Show My Albums** and allow full Photos access to list
+   albums and Favorites. You can also use **Select Multiple Photos** with the
+   system picker without giving PhotoSpruce full library access.
+2. Tap an album to start. Keep PhotoSpruce open. It processes one still image at
+   a time and holds the originals and previews in temporary storage for review.
+   Large albums need free space for these files. **Stop** finishes the current
+   photo and keeps completed edits available for review.
+3. Use the arrows and comparison menu to inspect the edits. All edits start
+   selected. Tap **Include** to exclude or reselect an image, or **Deselect All**
+   to pick just a few. Tap **Save** to write the selected copies. With album
+   access these go into a new album ending in `– Enhanced`. Picker-only saves go
+   to Photos. Closing without saving discards the temporary edits.
+
+The mobile app accepts still images up to 26 megapixels, or 13 MP for AI 2×.
+Both settings use the Mac app's [Python enhancement and evaluation code](photospruce/orchestration/automatic.py).
+The engine checks regional tone, colour, noise, detail and faces. It can retry
+at half strength, flag a result for review or keep the original. Processing
+works offline once the photo is on the device. PhotoSpruce never needs an
+image server. Photos may first need to fetch an iCloud original.
+
+Edits to PNGs preserve transparency. JPEG and HEIC inputs produce JPEG copies.
+The mobile app omits EXIF metadata and Live Photo motion. Apple ImageIO decodes
+HEIC on iOS, so pixels may differ from Mac decoding even with identical settings.
+
+### How the mobile build works
+
+The [shared file list](apple/engine.txt) selects the same engine and YuNet face
+detector for both Apple apps. The [iOS build phase](ios/embed.py) packages
+[embedded CPython](https://docs.python.org/3.13/using/ios.html) from
+[BeeWare](https://github.com/beeware/Python-Apple-support) and
+[iOS wheels](https://flet.dev/docs/reference/binary-packages-android-ios/)
+for Pillow, NumPy and OpenCV. It checks each download against
+[pinned SHA-256 hashes](ios/dependencies.json) and caches archives under
+`build/mobile-deps/`. Only the build Mac downloads code. Xcode's user script
+sandbox is disabled for this target because packaging creates nested framework
+files. The installed app runs in the standard iOS sandbox.
+
+Run `make ios` for an unsigned device build. With uv and an iOS simulator
+runtime installed, `make test-mobile` runs the production bridge on simulated
+iPhone and iPad devices using a separate test bundle. It compares both
+correction levels against Mac decisions, review reasons and output pixels.
+The tests use synthetic images and do not access your photo library.
+`make test-album` creates a disposable iPhone simulator, grants the test app
+Photos access there, processes three fixtures and checks that two selected
+copies are saved separately. It deletes only that simulator on exit.
 
 ## Build, install and run the Mac app
 
@@ -81,8 +124,8 @@ its own Python runtime.
 2. **Install.** Drag **PhotoSpruce** onto **Applications** in the disk image.
    Eject the disk image and open **PhotoSpruce** from Applications.
 3. **Enhance.** Click **Open Folder** or **Open Photo**, or drop one onto the
-   window. Choose **Conservative** (the default) or **Aggressive** for stronger
-   corrections. **Include subfolders** is on by default. Turn it off to process
+   window. **Aggressive** is the default. Choose **Conservative** for gentler
+   corrections. **AI 2×** is optional. **Include subfolders** is on by default. Turn it off to process
    only photos directly in the selected folder. You can adjust both options in
    **Open Folder** or below the preview before clicking **Enhance Folder**.
    For a single photo, click **Enhance Photo**. For Apple Photos, export the
@@ -149,7 +192,7 @@ the project's virtual environment there. Re-run `make install` if you recreate
 the environment. OpenCV 4 is shared with MLX-Gen.
 
 The base install includes the conventional presets and SCUNet. Without
-MLX-Gen, the default is Natural at 35% strength. The optional SeedVR2 and
+MLX-Gen, the default is Pop at full strength. Other presets start at 35%. The optional SeedVR2 and
 Hybrid paths use MLX-Gen and require Apple Silicon. For the same local
 filters as the Mac app, use `uv run spruce collection ./photos --neural off`.
 
@@ -157,6 +200,7 @@ filters as the Mac app, use `uv run spruce collection ./photos --neural off`.
 
 | Preset | Processing |
 | --- | --- |
+| `pop` | Apply the same Aggressive regional correction and quality checks as the Apple apps. |
 | `natural` | Estimate noise and brightness, then adjust shadows, local contrast and edge detail. |
 | `restore` | Increase contrast and correct mild colour casts using near-neutral midtones. |
 | `portrait` | Use gentler sharpening and reduce adjustment around detected faces. |
@@ -173,12 +217,49 @@ people, especially in profiles, group shots or damaged scans. Check important
 details at full resolution before processing a collection. For archival work,
 start with a conventional preset.
 
+## AI 2× and acceleration
+
+Enable **AI 2×** before enhancing in either Apple app or the local web viewer.
+For individual files, batches and resumable collections use `--upscale`.
+
+```sh
+uv run spruce scan.jpg --preset pop --upscale
+uv run spruce ./photos --batch --upscale --output-dir ./larger
+uv run spruce collection "./Family Photos" --upscale
+```
+
+After corrections, a [small neural network](photospruce/ai/train_upscale.py)
+predicts four luminance adjustments from each 5×5 neighbourhood. It was trained
+on synthetic textures and edges. The weights ship with PhotoSpruce and require
+no download. Colour and transparency use bicubic interpolation. Doubling width
+and height makes four times as many pixels. This can improve small photos and
+scans. Inspect edges, faces and text since the model estimates missing detail
+and can amplify noise. Native resolution remains the default.
+
+The input limit is 13 MP on mobile and 20 MP elsewhere, with a maximum side
+of 32,750 pixels. Oversized inputs are reported as failures. Turn off AI 2× for
+those photos. Files that need no correction can still be enlarged. An explicit
+collection choice of `original` always keeps the source bytes. Scaled collection
+folders end in `-2x`. Repeat `--upscale` for job actions. Comparison sheets show
+corrections at input resolution. Use a single model for upscaling.
+
+Quality and Pop use Metal on Apple hardware for colour, contrast and detail
+finishing and the 2× model. The Mac CLI builds the Metal bridge in a temporary
+folder using Command Line Tools. The Apple apps ship it prebuilt. Elsewhere,
+a compatible PyTorch build can use CUDA, ROCm or Intel XPU. The same stages
+fall back to CPU when unavailable. Analysis, decoding and other filters still
+use CPU. Desktop rendering overlaps tiles according to CPU and memory capacity.
+Mobile processes tiles serially to limit peak memory. Collection reports record
+`quality.render_backend`, `quality.tile_workers` and, for scaled jobs,
+`upscale_backend`. Set `PHOTOSPRUCE_CPU=1` to disable these accelerator paths.
+The optional SCUNet and SeedVR2 workers have separate device controls.
+
 ## Command-line options
 
 - `--strength` controls the final blend for every preset from 0 to 1. At zero,
-  inference is skipped unless a comparison needs it. JPEG is still re-encoded.
+  the correction is skipped unless a comparison needs it. Explicit AI 2× still runs. JPEG is still re-encoded.
 - `--preview 1280` limits the longest edge before processing. Without it the
-  output keeps the oriented input dimensions.
+  output keeps the oriented input dimensions unless you use `--upscale`.
 - `--compare` adds a side-by-side JPEG with matching centre crops at 1:1.
   `--strengths` accepts up to six values for the sheet. The main output uses
   `--strength`. Put the input path before the list of strengths.
@@ -224,16 +305,17 @@ uv run spruce collection "./Family Photos" --background
 uv run spruce collection "./Family Photos" --action status
 ```
 
-The collection default is **Quality** with conservative corrections. The output
-is a sibling named `Family Photos-enhanced-conservative`. You can also run
-stronger corrections, or create both versions from the same originals.
+The collection default is **Quality** with aggressive corrections. The output
+is a sibling named `Family Photos-enhanced-aggressive`. Use `--correction conservative`
+for a gentler edit or to resume jobs made with the old default. Use a fresh
+destination for aggressive jobs created with the previous algorithm.
 
 ```sh
 uv run spruce collection "./Family Photos" --correction both
 uv run spruce review "./Family Photos"
 ```
 
-The second folder is `Family Photos-enhanced-aggressive`. The two passes run
+The paired run also creates `Family Photos-enhanced-conservative`. The two passes run
 sequentially and have separate queues. Use `--correction aggressive` to run,
 resume or inspect just that folder. Use one correction at a time for `-o`,
 `--background` or job actions. A custom destination cannot be reused with a
@@ -271,8 +353,9 @@ detail lost to clipping and can exaggerate dust, noise and colour casts.
 
 Each photo is assessed independently, including a check on the same regions
 after rendering. Elevated clipping, detail loss, grain or face exposure risk
-triggers a half-strength retry. Remaining risks or weak measured gains can
-retain the original. Inspect images marked for review. The scores are heuristics
+triggers a half-strength retry. Remaining risks keep the original.
+When the edit passes these checks but has a weak score, Aggressive offers it
+for review and Conservative retains the original. Inspect images marked for review. The scores are heuristics
 and have a different scale from Fast mode. Quality leaves numerical confidence
 unset. The per-file `quality` report includes the plan, measurements and
 applied blend. A manual choice bypasses automatic rejection. For example,
@@ -280,7 +363,7 @@ after checking the images from `--action review`, use a listed method to save
 a chosen version as a separate file.
 
 ```sh
-uv run spruce collection "./Family Photos" --choose "1998/scan.png" quality-conservative
+uv run spruce collection "./Family Photos" --choose "1998/scan.png" quality-aggressive
 ```
 
 ### Comparing and rating results
@@ -333,8 +416,9 @@ changes, select a fresh destination for the new version.
 ### Control and recovery
 
 Without `--background`, progress appears in the terminal as JSON Lines.
-Both modes request reduced priority and limit OpenCV to at most four threads.
-Use `--foreground` to opt into normal priority and all available OpenCV threads.
+Interactive runs use normal priority and all available OpenCV threads.
+Detached `--background` jobs run at reduced priority with at most four OpenCV
+threads. The existing `--foreground` option remains available.
 Detached runs print a PID and log path. Commands take effect at photo boundaries.
 
 ```sh
@@ -627,7 +711,7 @@ the Python development environment alone. `make clean` deletes the DMG.
 | --- | --- |
 | Add a Lab method, evaluator or comparison | `photospruce/lab/`, [Lab guide](docs/lab.md) |
 | Change shared viewer controls and zoom | `apple/Shared/` |
-| Run or change the iPhone and iPad app | `ios/PhotoSpruce.xcodeproj`, `ios/Sources/` |
+| Run or change the iPhone and iPad app | `ios/PhotoSpruce.xcodeproj`, `ios/Sources/`, `photospruce/presentation/mobile.py` |
 | Change automatic decisions shared by Mac and Lab | `photospruce/orchestration/automatic.py`, `photospruce/eval/quality.py` |
 | Build the Mac app or change its interface | `macos/build.py`, `macos/Sources/` |
 | Connect the Mac app to the Python engine | `presentation/desktop.py` |

@@ -109,3 +109,15 @@ class QualityTests(unittest.TestCase):
         target, report, _ = enhance(im, None, "conservative", "auto")
         self.assertIsNotNone(report["quality"]["balance_shifts"])
         self.assertGreater(estimate(im).improvement(target), 4)
+
+    def test_aggressive_offers_safe_low_scores_but_still_blocks_damage(self):
+        image = ramp()
+        with patch("photospruce.eval.quality.evidence", return_value=-0.01):
+            edited, report, _ = enhance(image, None, "aggressive", "auto")
+        self.assertEqual(report["method"], "quality-aggressive")
+        self.assertIn("weak regional gain", report["reasons"])
+        self.assertGreater(np.asarray(edited).std(), np.asarray(image).std())
+        with patch("photospruce.eval.quality.unsafe", return_value="increased clipping"):
+            kept, report, _ = enhance(image, None, "aggressive", "auto")
+        self.assertEqual(report["method"], "original")
+        self.assertIs(kept, image)

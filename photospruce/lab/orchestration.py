@@ -68,7 +68,13 @@ def compare(
         ):
             raise ValueError(f"{method.name} must return same-size RGB pixels")
         candidate, after, mix, gain, reasons = validate_candidate(
-            image, candidate, a.before, a.regions, a.balance, None
+            image,
+            candidate,
+            a.before,
+            a.regions,
+            a.balance,
+            None,
+            offer_weak=correction == "aggressive" and method is REGIONAL,
         )
         values = scores(candidate)
         eligible = bool(mix)
@@ -84,6 +90,9 @@ def compare(
         trials[method.name] = Trial(
             gain, eligible, mix, list(dict.fromkeys(reasons)), values, after.report()
         )
-        if eligible and gain > trials[winner].gain:
+        if eligible and (
+            gain > trials[winner].gain
+            or (method is REGIONAL and winner == ORIGINAL.name and correction == "aggressive")
+        ):
             winner, best = method.name, candidate
     return Result(best, winner, trials, skipped)

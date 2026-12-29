@@ -30,6 +30,7 @@ button:disabled{opacity:.42;cursor:default}
 button:not(:disabled):hover,a:hover{filter:brightness(.9)}
 #change{width:auto;background:none;color:var(--green);padding:0;font-size:14px;height:auto;line-height:1.5}
 input{accent-color:var(--green);width:100%;margin:0;cursor:pointer}
+#upscale{width:auto}
 output{font-variant-numeric:tabular-nums;color:var(--green)}
 #hint{font-size:13px;margin-top:10px;min-height:40px}
 #go{margin:28px 0 12px}
@@ -93,12 +94,13 @@ PhotoSpruce <small>Local processing</small>
 <div id="settings">
 <label for="preset">Preset or model</label>
 <select id="preset">
-<option value="natural">Natural</option><option value="restore">Restore</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option><option value="low-light">Low light</option><option value="hybrid">Hybrid</option>
+<option value="pop">Pop</option><option value="natural">Natural</option><option value="restore">Restore</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option><option value="low-light">Low light</option><option value="hybrid">Hybrid</option>
 <option value="seedvr2-3b-4bit" selected>SeedVR2 3B 4-bit</option>
 <option value="seedvr2-3b-8bit">SeedVR2 3B 8-bit</option>
 <option value="seedvr2-7b-4bit">SeedVR2 7B 4-bit</option>
 <option value="scunet">SCUNet PSNR</option>
 </select>
+<label>AI 2× · up to 20 MP input<input id="upscale" type="checkbox"></label>
 </div>
 <p id="hint"></p>
 <label for="strength">Strength <output id="percent">35%</output></label>
@@ -114,9 +116,11 @@ PhotoSpruce <small>Local processing</small>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const hints={natural:'Gently balance light and fine detail.',restore:'Lift faded contrast and reduce mild colour casts.',portrait:'Soften adjustments around detected faces.',landscape:'Add local contrast and sharpen edges.','low-light':'Reduce noise and brighten shadows.',ai:'AI can change details, including faces. Check the result before saving.',hybrid:'Adjust colour first, then apply AI near edges. Face detection can miss people.'};
-if ('{{default_model}}' === 'faithful') {
-  $('preset').value='natural';
+const hints={pop:'Boost contrast, colour and edge detail with regional checks.',natural:'Gently balance light and fine detail.',restore:'Lift faded contrast and reduce mild colour casts.',portrait:'Soften adjustments around detected faces.',landscape:'Add local contrast and sharpen edges.','low-light':'Reduce noise and brighten shadows.',ai:'AI can change details, including faces. Check the result before saving.',hybrid:'Adjust colour first, then apply AI near edges. Face detection can miss people.'};
+if ('{{default_model}}' === 'pop') {
+  $('preset').value='pop';
+  $('strength').value=100;
+  $('percent').textContent='100%';
   $('multi').hidden=true;
   for (const option of [...$('preset').options]) {
     if (option.value.startsWith('seedvr2') || option.value==='hybrid') option.remove();
@@ -150,7 +154,7 @@ function reset(){
   $('pair').hidden=$('sheet').hidden=$('split').hidden=$('after').hidden=$('save').hidden=true;
   $('status').textContent='';
 }
-$('preset').onchange=$('size').onchange=$('strength').oninput=reset;
+$('upscale').onchange=$('preset').onchange=$('size').onchange=$('strength').oninput=reset;
 reset();
 $('divider').oninput=()=> $('frame').style.setProperty('--split',$('divider').value+'%');
 $('change').onclick=$('choose').onclick=()=> $('file').click();
@@ -222,6 +226,7 @@ $('go').onclick=async()=>{
     }
     const params=new URLSearchParams({extension:file.name.split('.').pop(),preset:$('preset').value,strength:$('strength').value/100});
     if(comparing)params.set('compare_models','true');
+    else if($('upscale').checked)params.set('upscale','true');
     if($('size').value)params.set('preview',$('size').value);
     const {id}=await json('/jobs?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
     const path='/jobs/'+id;

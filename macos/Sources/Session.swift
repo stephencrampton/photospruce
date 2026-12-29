@@ -23,7 +23,8 @@ final class Session: ObservableObject {
     @Published private(set) var failed = 0
     @Published var selected = 0
     @Published var comparison = Comparison.split
-    @Published var correction = Correction.conservative
+    @Published var correction = Correction.aggressive
+    @Published var upscale = false
     @Published private(set) var includeSubfolders = true
     @Published private(set) var resultCorrection: Correction?
     @Published var message: String?
@@ -130,6 +131,7 @@ final class Session: ObservableObject {
         var args = ["-I", "-B", "-u", "-m", "photospruce.presentation.desktop", source.path]
         if isFolder && !includeSubfolders { args.append("--no-subfolders") }
         if enhance { args += ["--output-parent", parent.path, "--correction", correction.rawValue] }
+        if enhance && upscale { args.append("--upscale") }
         task.arguments = args
         let output = Pipe()
         task.standardOutput = output

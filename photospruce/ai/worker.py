@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import multiprocessing as mp
+import sys
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -61,6 +62,7 @@ class Worker:
 
     pool: Pool | None = None
     calls: list[dict] = field(default_factory=list)
+    unavailable: bool = False
 
     def close(self) -> None:
         if self.pool is not None:
@@ -70,11 +72,21 @@ class Worker:
 
     def __call__(self, image: Image.Image) -> Image.Image:
         """Start the child on demand and discard it after an error or timeout."""
+        if self.unavailable:
+            raise RuntimeError("SCUNet accelerator unavailable for this run")
         start = time.perf_counter()
         try:
             with gpu_lock():
                 if self.pool is None:
                     self.pool = mp.get_context("spawn").Pool(1)
+                    if sys.platform == "darwin":
+                        # Bound torch startup separately from full model inference.
+                        from .scunet import accelerator
+
+                        self.unavailable = True
+                        if self.pool.apply_async(accelerator).get(30) != "mps":
+                            raise RuntimeError("SCUNet needs PyTorch Metal support")
+                        self.unavailable = False
                 result, stats = self.pool.apply_async(infer, (image,)).get(DEFAULT_TIMEOUT)
         except Exception as exc:
             self.close()

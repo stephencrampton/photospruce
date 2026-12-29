@@ -14,3 +14,14 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = Save an enhanced copy to your photo library. Your original stays untouched.
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+CLANG_ENABLE_OBJC_ARC = YES
+SWIFT_OBJC_BRIDGING_HEADER = $(SRCROOT)/PythonBridge.h
+FRAMEWORK_SEARCH_PATHS = $(inherited) "$(DERIVED_FILE_DIR)/PhotoSprucePython"
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+ONLY_ACTIVE_ARCH[sdk=iphonesimulator*] = YES
+// The target's only script embeds a directory tree of signed native modules.
+// Xcode's script sandbox allows individual files but denies nested outputs.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+SYSTEM_HEADER_SEARCH_PATHS = $(inherited) "$(DERIVED_FILE_DIR)/PhotoSprucePython/Python.framework/Headers"
+OTHER_LDFLAGS = $(inherited) -framework Python -framework Metal -Wl,-export_dynamic
+INFOPLIST_KEY_NSPhotoLibraryUsageDescription = Choose an album to enhance its still photos on this device. Originals stay untouched.

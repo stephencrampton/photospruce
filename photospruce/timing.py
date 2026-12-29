@@ -5,8 +5,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-import psutil
-
 from .constants import MIB
 
 StageSamples = dict[str, list[float | None]]
@@ -14,6 +12,8 @@ _active: ContextVar[StageSamples | None] = ContextVar("stage_samples", default=N
 
 
 def rss() -> float | None:
+    import psutil
+
     try:
         return psutil.Process().memory_info().rss / MIB
     except (psutil.Error, OSError):

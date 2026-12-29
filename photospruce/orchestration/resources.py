@@ -27,14 +27,14 @@ class Resources:
         # Leave headroom for the OS, full RGB buffers and the isolated torch worker.
         return (
             self.cached
-            and self.gpu in ("cuda", "mps")
+            and self.gpu in ("cuda", "mps", "metal")
             and (self.gpu != "cuda" or (self.free_vram_mb or 0) >= 3072)
             and available_mb >= 4096 + pixels * 32 / MIB
         )
 
 
 def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
-    """Configure CPU use and probe the GPU in a short-lived subprocess."""
+    """Configure CPU use and identify the local rendering device."""
     cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
     threads = max(1, min(4, cores // 2)) if background else cores
     cv2.setNumThreads(threads)
@@ -51,7 +51,29 @@ def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
         return Resources(
             cores, threads, psutil.virtual_memory().total // MIB, "cpu", None, None, False
         )
-    # Isolate GPU driver errors and keep torch out of the parent process.
+    # Probe the bundled renderer directly. Only start torch on a Mac when
+    # a photo actually requires the optional SCUNet guide.
+    if sys.platform == "darwin":
+        import numpy as np
+
+        from ..image.upscale import predict
+
+        _, backend = predict(np.zeros((1, 1), np.float32))
+        if backend == "metal":
+            return Resources(
+                cores,
+                threads,
+                psutil.virtual_memory().total // MIB,
+                backend,
+                "Apple Metal",
+                None,
+                checkpoint_path().is_file(),
+            )
+        if not checkpoint_path().is_file():
+            return Resources(
+                cores, threads, psutil.virtual_memory().total // MIB, "cpu", None, None, False
+            )
+    # Isolate the optional SCUNet probe from the parent process.
     try:
         device, name, free = json.loads(
             subprocess.check_output(

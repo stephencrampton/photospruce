@@ -20,7 +20,7 @@ class CommandTests(unittest.TestCase):
         if DEFAULT_MODEL == "seedvr2":
             self.assertEqual(api.getpixel((0, 0)), (70,) * 3)
         else:
-            self.assertEqual(api.tobytes(), enhance_image(self.image, model="natural").tobytes())
+            self.assertEqual(api.tobytes(), enhance_image(self.image, model="pop").tobytes())
         file = enhance_file(self.source)
         custom = self.root / "custom.png"
         self.assertEqual(cli(self.source, "-o", custom)[0], 0)

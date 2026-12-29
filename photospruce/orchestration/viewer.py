@@ -32,6 +32,7 @@ class Job:
     strength: float
     preview: int | None
     compare: bool = False
+    upscale: bool = False
     active: str | None = None
     results: Results = field(default_factory=Results)
     status: str = "queued"
@@ -57,6 +58,10 @@ def process(job: Job) -> None:
         )
         return
     target = enhance_image(photo, model=job.model, strength=job.strength, low_ram=True)
+    if job.upscale:
+        from ..image.upscale import upscale
+
+        target = upscale(target)
     save_photo(job.source.parent / "after.png", target, photo)
 
 

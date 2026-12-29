@@ -22,8 +22,14 @@ def mlxgen_path() -> str | None:
     return shutil.which("mlxgen", path=str(Path(sys.executable).parent)) or shutil.which("mlxgen")
 
 
-DEFAULT_MODEL = "seedvr2" if mlxgen_path() else "faithful"
+DEFAULT_MODEL = "seedvr2" if mlxgen_path() else "pop"
 DEFAULT_STRENGTH = 0.35
+
+
+def default_strength(model: str) -> float:
+    return 1.0 if model == "pop" else DEFAULT_STRENGTH
+
+
 DEFAULT_TIMEOUT = 600
 COLLECTION_STRENGTH = 0.65
 LOG_LEVELS = ("off", "error", "warning", "info", "debug")

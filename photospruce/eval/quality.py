@@ -67,6 +67,8 @@ def validate_candidate(
     regions: Regions,
     balance: color_balance.Balance | None,
     forced: str | None,
+    *,
+    offer_weak: bool = False,
 ) -> tuple[Image.Image, Diagnostics, float, float, list[str]]:
     """Retry a risky edit at half strength, then score the version shown for review."""
     reasons = []
@@ -86,7 +88,8 @@ def validate_candidate(
         if residual_gain <= 0:
             reasons.append("check colour cast")
     if not forced and (risk or score <= 0):
-        mix = 0.0
+        if risk or not offer_weak:
+            mix = 0.0
         reasons.append(risk or "weak regional gain")
     return candidate, result, mix, score, reasons
 

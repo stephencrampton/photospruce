@@ -19,7 +19,7 @@ class CollectionTests(unittest.TestCase):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.dict("os.environ", PHOTOSPRUCE_DATA_DIR=str(folder / "metrics")))
         self.root = folder / "source"
-        self.out = folder / "source-enhanced-conservative"
+        self.out = folder / "source-enhanced-aggressive"
         self.source = self.root / "nested" / "photo.png"
         self.source.parent.mkdir(parents=True)
         ramp().save(self.source)
@@ -51,17 +51,18 @@ class CollectionTests(unittest.TestCase):
         self.cli("-o", self.out / "Test.photoslibrary" / "output", code=1)
 
     def test_resume_and_metrics(self):
+        self.out = self.root.parent / "source-enhanced-conservative"
         original = self.source.read_bytes()
-        self.cli()
+        self.cli("--correction", "conservative")
         dest = self.out / "nested" / "photo.png"
         self.assertEqual(dest.read_bytes(), original)
-        report = json.loads(self.cli("--action", "report")[0])
+        report = json.loads(self.cli("--correction", "conservative", "--action", "report")[0])
         self.assertEqual(report["method"], "original")
         for key in ["wall_s", "cpu_s", "peak_rss_mb", "preview_s"]:
             self.assertGreaterEqual(report[key], 0)
-        self.assertEqual(json.loads(self.cli()[-1])["skipped"], 1)
+        self.assertEqual(json.loads(self.cli("--correction", "conservative")[-1])["skipped"], 1)
         dest.write_bytes(b"edited")
-        self.cli(code=1)
+        self.cli("--correction", "conservative", code=1)
         self.assertEqual(dest.read_bytes(), b"edited")
         self.assertEqual(self.source.read_bytes(), original)
 
@@ -120,7 +121,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(
             [r["quality"]["correction"] for r in edits], ["conservative", "aggressive"]
         )
-        a = self.out / "nested" / "photo.png"
+        a = self.root.parent / "source-enhanced-conservative" / "nested" / "photo.png"
         b = self.root.parent / "source-enhanced-aggressive" / "nested" / "photo.png"
         self.assertNotEqual(a.read_bytes(), b.read_bytes())
         self.cli("--dehaze", "off", code=1)
@@ -149,3 +150,16 @@ class CollectionTests(unittest.TestCase):
             self.skipTest("Symlinks disabled")
         self.cli(code=1)
         self.assertFalse((self.root / "photo.png").exists())
+
+    def test_default_aggressive_and_separate_2x_resume(self):
+        rows = [json.loads(line) for line in self.cli("--upscale")]
+        edit = next(row for row in rows if "path" in row)
+        self.assertEqual(edit["quality"]["correction"], "aggressive")
+        self.assertEqual(edit["output_dimensions"], [1024, 768])
+        self.assertTrue(edit["upscale_backend"])
+        self.assertTrue(
+            (self.root.parent / "source-enhanced-aggressive-2x/nested/photo.png").exists()
+        )
+        self.assertEqual(json.loads(self.cli("--upscale")[-1])["skipped"], 1)
+        self.assertEqual(json.loads(self.cli()[-1])["processed"], 1)
+        self.cli("--upscale", "-o", self.out, code=1)

@@ -35,12 +35,13 @@ def save_result(
 ) -> tuple[str, str]:
     if signature(source) != expected or linked(source):
         raise ValueError("Input changed during processing")
-    if method != "original" and relative.suffix.lower() not in OUTPUTS:
+    unchanged = method == "original" and target.size == image.size
+    if not unchanged and relative.suffix.lower() not in OUTPUTS:
         relative = Path(str(relative) + ".jpg")
     path = destination(out, relative)
 
     def write(staged: Path) -> None:
-        if method == "original":
+        if unchanged:
             shutil.copyfile(source, staged)
         else:
             save_photo(staged, target, image)

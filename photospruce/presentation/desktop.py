@@ -81,9 +81,14 @@ def run(args: argparse.Namespace) -> None:
             memory = psutil.virtual_memory()
             image = decode(source, out, memory.available // MIB, memory.total // MIB)
             target, report, _ = enhance(image, None, args.correction, "auto", review_sheet=False)
+            if args.upscale:
+                from ..image.upscale import upscale
+
+                target = upscale(target)
             relative, _ = save_result(
                 source, single or photo, out, image, target, report["method"], expected
             )
+            target_backend = target.info.get("upscale_backend")
             del image, target
         except Exception as exc:
             # One unreadable file should not stop the rest of a folder.
@@ -92,7 +97,8 @@ def run(args: argparse.Namespace) -> None:
             emit(
                 index=index,
                 result=str(out / relative),
-                unchanged=report["method"] == "original",
+                unchanged=report["method"] == "original" and not args.upscale,
+                upscale_backend=target_backend,
                 review=report["reasons"],
             )
 
@@ -103,8 +109,9 @@ def main() -> int:
     parser.add_argument("--output-parent", type=Path)
     parser.add_argument("--no-subfolders", dest="recursive", action="store_false")
     parser.add_argument(
-        "--correction", choices=("conservative", "aggressive"), default="conservative"
+        "--correction", choices=("conservative", "aggressive"), default="aggressive"
     )
+    parser.add_argument("--upscale", action="store_true")
     parser.set_defaults(mode="quality")
     try:
         run(parser.parse_args())

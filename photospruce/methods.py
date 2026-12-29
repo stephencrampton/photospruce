@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageFilter
 
 from .ai.inference import restore, seedvr2
-from .config import COLLECTION_STRENGTH, DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT
+from .config import COLLECTION_STRENGTH, DEFAULT_MODEL, DEFAULT_TIMEOUT, default_strength
 from .constants import DEFAULT_SEEDVR, MODEL_LABELS
 from .faces import face_mask
 from .image.faithful import PRESETS, faithful
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 Denoiser = Callable[[Image.Image], Image.Image]
 
-MODELS = ("seedvr2", "faithful", "hybrid", *MODEL_LABELS)
+MODELS = ("pop", "seedvr2", "faithful", "hybrid", *MODEL_LABELS)
 ALIASES = {"faithful": "natural", "seedvr2": "ai"}
 AI_PRESETS = ("ai", "hybrid", *MODEL_LABELS)
 
@@ -30,7 +30,7 @@ def checkpoint(preset: str) -> str:
 def validate(model: str, strength: float, timeout: int, comparisons: tuple[float, ...] = ()) -> str:
     """Check the request and resolve a CLI model alias to its processing preset."""
     preset = ALIASES.get(model, model)
-    if preset not in PRESETS and preset not in AI_PRESETS:
+    if preset != "pop" and preset not in PRESETS and preset not in AI_PRESETS:
         raise ValueError(f"Unknown model: {model}")
     if len(comparisons) > 6:
         raise ValueError("Choose at most six comparison strengths.")
@@ -61,16 +61,23 @@ def enhance_image(
     image: Image.Image,
     *,
     model: str = DEFAULT_MODEL,
-    strength: float = DEFAULT_STRENGTH,
+    strength: float | None = None,
     low_ram: bool = False,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> Image.Image:
     """Enhance an oriented Pillow image and return RGB pixels."""
+    if strength is None:
+        strength = default_strength(model)
     preset = validate(model, strength, timeout)
     rgb = image.convert("RGB")
     if strength == 0:
         return rgb
-    if preset == "scunet":
+    if preset == "pop":
+        from .orchestration.automatic import enhance
+
+        edited, _, _ = enhance(image, None, "aggressive", "auto", review_sheet=False)
+        target = edited.convert("RGB")
+    elif preset == "scunet":
         target = restore(rgb, model=preset, low_ram=low_ram, timeout=timeout)
     elif preset in AI_PRESETS:
         prepared = prepare(rgb, preset)

@@ -89,3 +89,15 @@ class LocalAPITests(unittest.TestCase):
                 self.assertEqual(image.format, "PNG")
         for key in ("source", "after", "unknown"):
             self.assertEqual(self.client.get(path + "/" + key).status_code, 404)
+
+    def test_2x_download(self):
+        upload = self.client.post(
+            "/jobs?extension=png&preset=pop&upscale=true",
+            headers={"Content-Type": "application/octet-stream"},
+            content=self.data,
+        )
+        path = "/jobs/" + upload.json()["id"]
+        self.assertEqual(self.wait(path), "done")
+        with Image.open(io.BytesIO(self.client.get(path + "/after").content)) as result:
+            self.assertEqual(result.size, (256, 128))
+            self.assertEqual(result.getchannel("A").getextrema(), (125, 125))

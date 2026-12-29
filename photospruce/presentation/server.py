@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ..config import DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT
+from ..config import DEFAULT_MODEL, DEFAULT_TIMEOUT, default_strength
 from ..constants import INPUTS, MODEL_LABELS, STATIC_DIR
 from ..methods import validate
 from ..orchestration.viewer import Job, lifespan
@@ -58,7 +58,8 @@ async def submit(
     request: Request,
     extension: str,
     preset: str = DEFAULT_MODEL,
-    strength: float = Query(DEFAULT_STRENGTH, ge=0, le=1),
+    strength: float | None = Query(None, ge=0, le=1),
+    upscale: bool = False,
     preview: int | None = Query(None, ge=64, le=4096),
     compare_models: bool = False,
 ) -> dict[str, str]:
@@ -66,6 +67,10 @@ async def submit(
     suffix = "." + extension.lower()
     if suffix not in INPUTS or request.headers.get("content-type") != "application/octet-stream":
         raise HTTPException(415, "Send a JPEG, PNG, HEIC or HEIF as application/octet-stream.")
+    if compare_models and upscale:
+        raise HTTPException(422, "Choose one preset or model for AI 2×.")
+    if strength is None:
+        strength = default_strength("compare" if compare_models else preset)
     try:
         validate(preset, strength, DEFAULT_TIMEOUT)
     except ValueError as exc:
@@ -85,7 +90,9 @@ async def submit(
         if app.state.queue.full() or len(app.state.jobs) >= 16:
             raise HTTPException(429, "Queue is full. Please try again later.")
         key = secrets.token_urlsafe(18)
-        job = Job(folder, source, preset, strength, preview, compare=compare_models)
+        job = Job(
+            folder, source, preset, strength, preview, compare=compare_models, upscale=upscale
+        )
         app.state.queue.put_nowait(job)
         app.state.jobs[key] = job
         return {"id": key}

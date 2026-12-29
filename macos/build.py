@@ -92,33 +92,28 @@ def runtime(target: Path, work: Path) -> None:
         if path.name != "haarcascade_frontalface_default.xml":
             path.unlink()
     bundle_engine(site)
+    run(
+        "xcrun",
+        "clang",
+        "-O2",
+        "-fobjc-arc",
+        "-dynamiclib",
+        "-framework",
+        "Foundation",
+        "-framework",
+        "Metal",
+        ROOT / "photospruce/image/metal.m",
+        "-o",
+        site / "photospruce/image/spruce.dylib",
+    )
 
 
 # Explicit runtime boundary. New experiments, history, servers and CLI commands
 # must not silently become part of the distributed application.
 ENGINE_FILES = (
-    "constants.py",
-    "timing.py",
-    "color/__init__.py",
-    "color/balance.py",
-    "color/cast.py",
-    "eval/__init__.py",
-    "eval/diagnostics.py",
-    "eval/quality.py",
-    "faces/__init__.py",
-    "faces/detection.py",
-    "faces/masks.py",
-    "faces/yunet.onnx",
-    "faces/yunet-LICENSE.txt",
-    "image/__init__.py",
-    "image/photos.py",
-    "image/regional.py",
-    "image/restoration.py",
-    "orchestration/__init__.py",
-    "orchestration/automatic.py",
+    *(ROOT / "apple/engine.txt").read_text().splitlines(),
     "orchestration/files.py",
     "orchestration/output.py",
-    "presentation/__init__.py",
     "presentation/desktop.py",
 )
 
@@ -173,12 +168,18 @@ def smoke_test(resources: Path, work: Path) -> None:
             sample,
             "--output-parent",
             work,
+            "--upscale",
         ],
         cwd=work,
         text=True,
     )
     last = json.loads(events.splitlines()[-1])
-    if not last.get("result") or not Path(last["result"]).is_file() or last["unchanged"]:
+    if (
+        not last.get("upscale_backend")
+        or not last.get("result")
+        or not Path(last["result"]).is_file()
+        or last["unchanged"]
+    ):
         raise RuntimeError(f"Bundled photo enhancement failed: {last}")
 
 

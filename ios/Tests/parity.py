@@ -1,0 +1,140 @@
+"""Run the real Swift -> CPython pipeline in iOS Simulator and compare Mac outputs."""
+
+import json
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from photospruce.image.photos import load_photo, save_photo
+from photospruce.orchestration.automatic import enhance
+from tests.support import gradient, ramp
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "build/sim/Build/Products/Debug-iphonesimulator/PhotoSpruce.app"
+BUNDLE = "com.stephencrampton.PhotoSpruce.parity"
+
+
+def simctl(*args):
+    return subprocess.check_output(["xcrun", "simctl", *args], text=True).strip()
+
+
+def fixtures(folder):
+    for name in ("dark", "noisy", "faded"):
+        shutil.copyfile(
+            ROOT / f"docs/benchmarks/fixtures/{name}-before.png", folder / f"{name}.png"
+        )
+    ramp().save(folder / "clean.png")
+    cast = gradient(offsets=(28, -12, 34))
+    cast.save(folder / "cast.png")
+    cast.putalpha(155)
+    cast.save(folder / "alpha.png")
+    orientation = Image.Exif()
+    orientation[274] = 6
+    ramp(0.45, 72).save(folder / "rotated.jpg", exif=orientation)
+    ramp(0.45, 72).save(folder / "scan.heic", format="HEIF")
+
+
+def verify(source, folder):
+    original = load_photo(source)
+    if (folder / "original").read_bytes() != source.read_bytes():
+        raise AssertionError("Source was modified")
+    if source.name == "alpha.png":
+        from photospruce.image.upscale import upscale
+
+        print("AI 2× simulator backend", (folder / "backend").read_text())
+        target = upscale(enhance(original, None, "aggressive", "auto", review_sheet=False)[0])
+        with Image.open(folder / "2x.png") as result:
+            if result.size != target.size or result.getchannel("A").getextrema() != (155, 155):
+                raise AssertionError("Incorrect AI dimensions or transparency")
+            if np.abs(np.asarray(result.convert("RGB"), float) - np.asarray(target)).mean() > 0.1:
+                raise AssertionError("AI 2× pixel mismatch")
+    for level in ("conservative", "aggressive"):
+        result = json.loads((folder / f"{level}.json").read_text())
+        target, report, _ = enhance(original, None, level, "auto", review_sheet=False)
+        unchanged = report["method"] == "original"
+        if result["review"] != report["reasons"] or unchanged != (
+            result["decision"] == ["original"]
+        ):
+            raise AssertionError((source.name, level, result, report))
+        output = folder / f"{level}.output"
+        if unchanged:
+            if output.exists():
+                raise AssertionError("Unchanged image was saved")
+            print(source.name, level, "original kept")
+            continue
+        with Image.open(output) as actual:
+            if source.suffix in (".jpg", ".heic"):
+                if actual.format != "JPEG":
+                    raise AssertionError("Expected a JPEG export")
+                saved = folder / f"{level}.jpg"
+                save_photo(saved, target, original)
+                target = load_photo(saved)
+            if actual.size != target.size:
+                raise AssertionError((actual.size, target.size))
+            if source.name == "alpha.png" and actual.getchannel("A").getextrema() != (155, 155):
+                raise AssertionError("Lost alpha")
+            delta = np.abs(np.asarray(actual.convert("RGB"), dtype=int) - np.asarray(target))
+            print(source.name, level, f"max {delta.max()}, mean {delta.mean():.5f}")
+            # Apple's HEIF decoder can differ from libheif. Do not let a codec
+            # tolerance conceal different decisions or wrong dimensions.
+            if delta.mean() > (2 if source.suffix == ".heic" else 0.1):
+                raise AssertionError("Pixel mismatch")
+
+
+def exercise(device):
+    udid = device["udid"]
+    print("Testing", device["name"], flush=True)
+    boot = device["state"] == "Shutdown"
+    if boot:
+        simctl("boot", udid)
+    try:
+        simctl("bootstatus", udid, "-b")
+        simctl("install", udid, APP)
+        root = Path(simctl("get_app_container", udid, BUNDLE, "data")) / "Documents/Smoke"
+        root.mkdir(parents=True, exist_ok=True)
+        # Only remove the last fixture run in this dedicated test app.
+        cases = root / "cases"
+        if cases.exists():
+            shutil.rmtree(cases)
+        cases.mkdir()
+        status = cases / "status"
+        fixtures(cases)
+        sources = sorted(cases.iterdir())
+        for source in sources:
+            folder = cases / source.stem
+            folder.mkdir()
+            shutil.copyfile(source, folder / "original")
+        simctl("launch", "--terminate-running-process", udid, BUNDLE)
+        deadline = time.monotonic() + 150
+        while not status.exists() and time.monotonic() < deadline:
+            time.sleep(0.5)
+        if not status.exists():
+            raise TimeoutError("Simulator did not finish processing the fixtures")
+        if status.read_text() != "passed":
+            raise RuntimeError(status.read_text())
+        for source in sources:
+            verify(source, cases / source.stem)
+    finally:
+        if boot:
+            simctl("shutdown", udid)
+
+
+if __name__ == "__main__":
+    devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
+    for family in ("iPhone", "iPad"):
+        matches = [
+            d
+            for runtime, entries in devices.items()
+            if ".iOS-" in runtime
+            for d in entries
+            if d["name"].startswith(family)
+        ]
+        if not matches:
+            raise SystemExit(
+                f"Install an iOS Simulator runtime with a simulated {family} in Xcode."
+            )
+        exercise(next((d for d in matches if d["state"] == "Booted"), matches[-1]))

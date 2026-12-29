@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -11,6 +14,7 @@ from PIL import Image
 
 from ..color.cast import channel_offsets
 from ..faces import regional_mask
+from . import accelerate
 
 if TYPE_CHECKING:
     from ..color.balance import Balance
@@ -60,8 +64,10 @@ def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
         float(haze * strength),
         float((0.82 if strong else 0.61) * grain),
         float(blocking * strength),
-        float(strength * (0.38 + 1.10 * d.softness)),
-        0 if mono else float(strength * (0.14 + 0.4 * unit((22 - d.color) / 13))),
+        float(strength * ((0.58 if strong else 0.38) + 1.10 * d.softness)),
+        0
+        if mono
+        else float(strength * ((0.36 if strong else 0.14) + 0.4 * unit((22 - d.color) / 13))),
         mono,
     )
 
@@ -80,6 +86,10 @@ def tone_curve(d: Diagnostics, plan: Plan) -> np.ndarray:
     # Dark slides often have detail squeezed into a narrow midtone range.
     lift = unit((119 - d.median) / 51) * unit((213 - hi) / 65) * plan.strength
     curve += lift * 47 * np.sin(np.pi * curve / 255) ** 0.72
+    if plan.strength == 1:
+        # S-curve with fixed black/white endpoints. Spare lifted shadows on dark scans.
+        amount = 9 * unit((hi - lo) / 105)
+        curve -= amount * np.sin(2 * np.pi * curve / 255) * (1 - 0.75 * lift)
     return curve.astype(np.float32)
 
 
@@ -96,7 +106,9 @@ def regional_map(rgb: np.ndarray, regions: Regions, d: Diagnostics, plan: Plan) 
     backlight = unit((d.white - 210) / 28) * unit((d.median - 98) / 50)
     exposure = backlight * 28 * unit((150 - base) / 70) * unit((y - 4) / 40)
     # Contrast on the scale of facial features and folds, not individual noise pixels.
-    contrast = np.clip(fine - base, -34, 34) * (0.16 + 0.14 * mask)
+    contrast = np.clip(fine - base, -34, 34) * (
+        0.28 + 0.06 * mask if plan.strength == 1 else 0.16 + 0.14 * mask
+    )
     # Local dark channel complements global black recovery. Smooth the veil so
     # tree branches, hair and dust cannot produce sharp boundaries in the map.
     dark = rgb.min(axis=2).astype(np.float32)
@@ -267,26 +279,63 @@ def restore(
     curve = tone_curve(d, plan)
     step = 896
     halo = 64 if screen else 32
-    for top in range(0, h, step):
-        for left in range(0, w, step):
-            right, bottom = min(w, left + step), min(h, top + step)
-            box = (
-                max(0, left - halo),
-                max(0, top - halo),
-                min(w, right + halo),
-                min(h, bottom + halo),
-            )
-            source = np.asarray(image.crop(box).convert("RGB"))
-            regional = expand(field, box, image.size)
-            clean = expand(pred, box, image.size) if pred is not None else None
-            arr, edges = clean_tile(source, clean, d, plan)
-            if screen:
-                arr = descreen(arr, screen, 0.72 + 0.23 * plan.strength)
+    positions = [(left, top) for top in range(0, h, step) for left in range(0, w, step)]
+
+    def render(position):
+        left, top = position
+        right, bottom = min(w, left + step), min(h, top + step)
+        box = (
+            max(0, left - halo),
+            max(0, top - halo),
+            min(w, right + halo),
+            min(h, bottom + halo),
+        )
+        source = np.asarray(image.crop(box).convert("RGB"))
+        regional = expand(field, box, image.size)
+        clean = expand(pred, box, image.size) if pred is not None else None
+        arr, edges = clean_tile(source, clean, d, plan)
+        if screen:
+            arr = descreen(arr, screen, 0.72 + 0.23 * plan.strength)
+        tile = accelerate.finish(arr, edges, regional, curve, offset, plan)
+        backend = "metal" if sys.platform in ("ios", "darwin") else accelerate.torch_device()
+        if tile is None:
+            backend = "cpu"
             tile = finish_tile(arr, edges, regional, curve, offset, plan)
-            x, y = left - box[0], top - box[1]
-            piece = Image.fromarray(tile[y : y + bottom - top, x : x + right - left])
-            if balance:
-                # The RGB correction has already removed part of the stain.
-                piece = Image.blend(piece, balance.apply(piece), 0.9 - 0.2 * plan.strength)
-            result.paste(piece, (left, top))
+        x, y = left - box[0], top - box[1]
+        piece = Image.fromarray(tile[y : y + bottom - top, x : x + right - left])
+        if balance:
+            # The RGB correction has already removed part of the stain.
+            piece = Image.blend(piece, balance.apply(piece), 0.9 - 0.2 * plan.strength)
+        return piece, backend
+
+    # Each concurrent tile owns its large temporaries. Only the caller writes
+    # to the destination. Keep a single tile in flight on memory-limited phones.
+    workers = 1
+    if sys.platform != "ios" and len(positions) > 1 and not os.getenv("PHOTOSPRUCE_DETACHED"):
+        import psutil
+
+        available = psutil.virtual_memory().available
+        workers = max(
+            1, min(len(positions), cv2.getNumThreads() // 2, available // (512 * 1024**2))
+        )
+        # Resolve the optional native library once, before starting worker threads.
+        if accelerate._metal():
+            workers = min(workers, 3)
+        elif accelerate.torch_device():
+            workers = min(workers, 2)
+    backends = set()
+    if workers == 1:
+        for position in positions:
+            piece, backend = render(position)
+            result.paste(piece, position)
+            backends.add(backend)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for position, (piece, backend) in zip(
+                positions, pool.map(render, positions), strict=True
+            ):
+                result.paste(piece, position)
+                backends.add(backend)
+    result.info["render_backend"] = "+".join(sorted(backends))
+    result.info["tile_workers"] = workers
     return result

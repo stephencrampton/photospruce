@@ -1,13 +1,17 @@
 """Decode, orient and safely write local photos."""
 
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from pillow_heif import register_heif_opener
 
 from ..constants import INPUTS, OUTPUTS
 
-register_heif_opener()
+# On iOS ImageIO decodes HEIF before handing pixels to the shared engine.
+if sys.platform != "ios":
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
 
 
 def enhanced_path(source: Path, preview: bool = False) -> Path:
@@ -50,7 +54,10 @@ def save_photo(path: Path, result: Image.Image, original: Image.Image | None = N
     if original is not None:
         if fmt == "PNG" and ("A" in original.getbands() or "transparency" in original.info):
             result = result.copy()
-            result.putalpha(original.convert("RGBA").getchannel("A"))
+            alpha = original.convert("RGBA").getchannel("A")
+            if alpha.size != result.size:
+                alpha = alpha.resize(result.size, Image.Resampling.BICUBIC)
+            result.putalpha(alpha)
         if exif := original.getexif():
             options["exif"] = exif.tobytes()
         if original.mode in {"RGB", "RGBA"} and original.info.get("icc_profile"):

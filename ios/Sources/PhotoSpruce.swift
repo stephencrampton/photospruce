@@ -7,6 +7,9 @@ struct PhotoSpruce: App {
     var body: some Scene {
         WindowGroup {
             Workspace().preferredColorScheme(.dark).tint(jade)
+                #if PHOTOSPRUCE_SMOKE && targetEnvironment(simulator)
+                .task { await runSmokeTest() }
+                #endif
         }
     }
 }
@@ -15,7 +18,9 @@ private struct Workspace: View {
     @State private var selection: PhotosPickerItem?
     @State private var photo: Photo?
     @State private var comparison = Comparison.split
-    @State private var correction = Correction.conservative
+    @State private var correction = Correction.aggressive
+    @State private var upscale = false
+    @State private var showingAlbums = false
     @State private var progress: String?
     @State private var message: String?
     @State private var saved = false
@@ -50,6 +55,11 @@ private struct Workspace: View {
                             Label("Open photo", systemImage: "photo.badge.plus")
                         }
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showingAlbums = true } label: {
+                            Label("Choose Album", systemImage: "rectangle.stack")
+                        }
+                    }
                     if photo.result != nil {
                         ToolbarItem(placement: .topBarTrailing) {
                             Picker("Compare", selection: $comparison) {
@@ -69,15 +79,21 @@ private struct Workspace: View {
             .onChange(of: selection) { _, item in
                 if let item { Task { await open(item) } }
             }
-            .onChange(of: correction) { _, _ in
-                if let url = photo?.result { try? FileManager.default.removeItem(at: url) }
-                if let url = photo?.id { photo = Photo(id: url) }
-                saved = false
+            .fullScreenCover(isPresented: $showingAlbums) {
+                AlbumWorkspace().preferredColorScheme(.dark).tint(jade)
             }
+            .onChange(of: correction) { _, _ in resetEdit() }
+            .onChange(of: upscale) { _, _ in resetEdit() }
             .alert("PhotoSpruce", isPresented: Binding(
                 get: { message != nil }, set: { if !$0 { message = nil } }
             )) { Button("OK") { message = nil } } message: { Text(message ?? "") }
         }
+    }
+
+    private func resetEdit() {
+        if let url = photo?.result { try? FileManager.default.removeItem(at: url) }
+        if let url = photo?.id { photo = Photo(id: url) }
+        saved = false
     }
 
     private var welcome: some View {
@@ -96,11 +112,14 @@ private struct Workspace: View {
             Landscape().padding(.vertical, 28)
             Text("Bring your photos to life")
                 .font(.system(.title, design: .rounded, weight: .semibold))
-            Text("Lift shadows and bring back contrast in faded photos.")
+            Text("Restore light, colour and detail in your photos.")
                 .foregroundStyle(.secondary)
             PhotosPicker(selection: $selection, matching: .images) {
                 Label("Choose Photo", systemImage: "photo")
             }.buttonStyle(ActionStyle())
+            Button { showingAlbums = true } label: {
+                Label("Choose Album", systemImage: "rectangle.stack")
+            }.buttonStyle(ActionStyle(primary: false))
             Label("Edited on this device. Your original stays untouched.", systemImage: "lock")
                 .font(.footnote).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center).frame(maxWidth: 360).padding(24)
@@ -116,16 +135,22 @@ private struct Workspace: View {
             Picker("Correction", selection: $correction) {
                 ForEach(Correction.allCases, id: \.self) { Text($0.title).tag($0) }
             }.pickerStyle(.segmented)
+            UpscaleToggle(enabled: $upscale)
             if photo.unchanged {
                 Label("Original kept", systemImage: "checkmark.circle").foregroundStyle(jade)
-                Text("No safe improvement in tone was found.").font(.footnote).foregroundStyle(.secondary)
+                Text("No safe improvement was found.").font(.footnote).foregroundStyle(.secondary)
             } else if let copy = photo.result {
-                Text("Drag the divider in Split view or pinch to zoom.").font(.footnote).foregroundStyle(.secondary)
+                if photo.review.isEmpty {
+                    Text("Drag the divider in Split view or pinch to zoom.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Check result · " + photo.review.joined(separator: ", "))
+                        .font(.footnote).foregroundStyle(.orange)
+                }
                 Button { Task { await save(copy) } } label: {
                     Label(saved ? "Saved to Photos" : "Save a Copy", systemImage: saved ? "checkmark" : "square.and.arrow.down")
                 }.buttonStyle(ActionStyle()).disabled(saved)
             } else {
-                Text(correction == .conservative ? "Gentle adjustments to light and contrast." : correction.hint)
+                Text(correction.hint)
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { Task { await enhance(photo) } } label: {
                     Label("Enhance Photo", systemImage: "wand.and.stars")
@@ -161,14 +186,10 @@ private struct Workspace: View {
 
     @MainActor private func enhance(_ source: Photo) async {
         guard progress == nil else { return }
-        progress = "Checking light and contrast…"
+        progress = "Enhancing and checking your photo…"
         defer { progress = nil }
         do {
-            let level = correction
-            let url = try await Task.detached(priority: .userInitiated) {
-                try MobileEngine.enhance(source.id, correction: level)
-            }.value
-            photo = Photo(id: source.id, result: url, unchanged: url == nil)
+            photo = try await MobileEngine.shared.enhance(source.id, correction: correction, upscale: upscale)
             comparison = .split
         } catch { message = error.localizedDescription }
     }

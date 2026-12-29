@@ -7,7 +7,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from .config import DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT, LOG_LEVELS
+from .config import DEFAULT_MODEL, DEFAULT_TIMEOUT, LOG_LEVELS, default_strength
 from .main import main
 from .methods import AI_PRESETS, MODELS, PRESETS
 from .metrics import report_stats
@@ -26,7 +26,7 @@ def parser() -> argparse.ArgumentParser:
     choice.add_argument(
         "--model", choices=MODELS, default=DEFAULT_MODEL, help="Default: %(default)s"
     )
-    choice.add_argument("--preset", choices=(*PRESETS, *AI_PRESETS))
+    choice.add_argument("--preset", choices=("pop", *PRESETS, *AI_PRESETS))
     choice.add_argument(
         "--compare-models",
         action="store_true",
@@ -35,8 +35,13 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument(
         "--strength",
         type=float,
-        default=DEFAULT_STRENGTH,
-        help="Blend for any preset, 0 to 1 (default: %(default)s)",
+        default=None,
+        help="Blend from 0 to 1 (default 1 for Pop, 0.35 for other models)",
+    )
+    cli.add_argument(
+        "--upscale",
+        action="store_true",
+        help="Use on-device AI to double width and height after correction",
     )
     cli.add_argument("--compare", action="store_true", help="Write labelled before/after crops")
     cli.add_argument("--strengths", type=float, nargs="+", help="Compare up to six blends")
@@ -69,6 +74,10 @@ def photos(argv: Sequence[str]) -> int:
     """Run a photo command and report optional process statistics, including on failure."""
     cli = parser()
     args = cli.parse_args(argv)
+    if args.strength is None:
+        args.strength = default_strength(
+            "compare" if args.compare_models else args.preset or args.model
+        )
     start = time.monotonic()
     try:
         return run(args)
@@ -100,7 +109,7 @@ def collection(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--correction",
         choices=["conservative", "aggressive", "both"],
-        default="conservative",
+        default=None,
         help="Quality strength. Both runs two separate sibling jobs in sequence.",
     )
     parser.add_argument(
@@ -114,6 +123,9 @@ def collection(argv: Sequence[str]) -> int:
         choices=["auto", "off"],
         default="auto",
         help="Permit cached SCUNet when resources and image evidence allow.",
+    )
+    parser.add_argument(
+        "--upscale", action="store_true", help="Use on-device AI to double width and height"
     )
     parser.add_argument("--choose", nargs=2, metavar=("RELATIVE_PATH", "METHOD"))
     parser.add_argument(
@@ -144,9 +156,12 @@ def collection(argv: Sequence[str]) -> int:
     if args.choose and args.action != "run":
         parser.error("Use --choose separately from --action")
     if args.mode == "fast" and (
-        args.dehaze != "auto" or args.correction != "conservative" or args.neural != "auto"
+        args.dehaze != "auto" or args.correction is not None or args.neural != "auto"
     ):
         parser.error("--correction, --dehaze and --neural are Quality options")
+    args.correction = args.correction or (
+        "aggressive" if args.mode == "quality" else "conservative"
+    )
     if args.correction == "both":
         if args.output_dir or args.choose or args.background or args.action != "run":
             parser.error(

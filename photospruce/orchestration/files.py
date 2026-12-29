@@ -96,6 +96,8 @@ def roots(args: Namespace) -> tuple[Path, Path]:
     ):
         raise ValueError("Choose a regular source folder outside managed libraries")
     suffix = " - Enhanced" if args.mode == "fast" else "-enhanced-" + args.correction
+    if getattr(args, "upscale", False):
+        suffix += "-2x"
     destination_root = args.output_dir or root.with_name(root.name + suffix)
     if linked(destination_root):
         raise ValueError("Choose a destination folder instead of a link")

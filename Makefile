@@ -2,13 +2,14 @@
 
 UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
 
-.PHONY: help install test check format clean api mac ios test-mobile
+.PHONY: help install test check format clean api mac ios test-mobile test-album build-simulator
 
 help:
 	@echo "Available commands:"
 	@echo "  make mac       Build dist/PhotoSpruce.dmg on Apple Silicon"
 	@echo "  make ios       Compile the unsigned iPhone and iPad app in Xcode"
-	@echo "  make test-mobile  Smoke-test mobile processing on a Mac"
+	@echo "  make test-mobile  Compare iPhone and iPad simulator results with Mac"
+	@echo "  make test-album   Test album imports and saves in a disposable simulator"
 	@echo "  make install   Install uv and project dependencies"
 	@echo "  make test      Run unit tests"
 	@echo "  make check     Run tests, lint and formatting checks"
@@ -32,10 +33,18 @@ mac:
 ios:
 	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
 
-test-mobile:
-	mkdir -p build
-	xcrun swiftc -O -parse-as-library apple/Shared/Design.swift ios/Sources/MobileEngine.swift ios/Tests/Smoke.swift -o build/mobile-smoke
-	build/mobile-smoke
+build-simulator:
+	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Debug \
+		-destination 'generic/platform=iOS Simulator' ARCHS="$$(uname -m)" \
+		SWIFT_ACTIVE_COMPILATION_CONDITIONS=PHOTOSPRUCE_SMOKE \
+		PRODUCT_BUNDLE_IDENTIFIER=com.stephencrampton.PhotoSpruce.parity \
+		-derivedDataPath build/sim build
+
+test-mobile: build-simulator
+	"$(UV)" run --locked python -m ios.Tests.parity
+
+test-album: build-simulator
+	"$(UV)" run --locked python -m ios.Tests.album
 
 install:
 	@if ! test -x "$(UV)"; then \

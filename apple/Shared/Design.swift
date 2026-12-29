@@ -9,6 +9,7 @@ struct Photo: Identifiable {
     var unchanged = false
     var review = [String]()
     var error: String?
+    var upscaleBackend: String?
 }
 
 enum Comparison: String, CaseIterable {
@@ -22,7 +23,7 @@ enum Correction: String, CaseIterable {
     var hint: String {
         switch self {
         case .conservative: "Gentle adjustments to tone, colour and detail."
-        case .aggressive: "Stronger adjustments for faded or low-contrast photos."
+        case .aggressive: "Richer colour, deeper contrast and crisper detail."
         }
     }
 }

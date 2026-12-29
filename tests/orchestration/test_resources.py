@@ -12,3 +12,22 @@ class ResourceTests(unittest.TestCase):
         self.assertFalse(gpu.permits_scunet(1200, 100))
         self.assertTrue(gpu.permits_scunet(6000, 100))
         self.assertFalse(Resources(8, 4, 8192, "cuda", "GPU", 512, True).permits_scunet(6000, 100))
+
+    def test_metal_uses_native_probe_even_with_optional_weights(self):
+        from unittest.mock import patch
+
+        from photospruce.orchestration.resources import detect
+
+        with (
+            patch("sys.platform", "darwin"),
+            patch("photospruce.orchestration.resources.checkpoint_path") as checkpoint,
+            patch("photospruce.image.upscale.predict", return_value=(None, "metal")),
+            patch("photospruce.orchestration.resources.subprocess.check_output") as probe,
+            patch("cv2.setNumThreads"),
+        ):
+            checkpoint.return_value.is_file.return_value = True
+            hardware = detect(False)
+        probe.assert_not_called()
+        self.assertEqual(hardware.gpu, "metal")
+        self.assertEqual(hardware.threads, hardware.cores)
+        self.assertTrue(hardware.permits_scunet(6000, 100))

@@ -44,7 +44,9 @@ class DesktopTests(unittest.TestCase):
         nested = self.album / "Travel" / "2020" / self.photo.name
         nested.parent.mkdir(parents=True)
         nested.write_bytes(self.photo.read_bytes())
-        _, conservative, _ = self.command(self.album, "--output-parent", self.root)
+        _, conservative, _ = self.command(
+            self.album, "--output-parent", self.root, "--correction", "conservative"
+        )
         listing, first, second = self.command(
             self.album, "--output-parent", self.root, "--correction", "aggressive"
         )
@@ -126,3 +128,18 @@ class DesktopTests(unittest.TestCase):
     def test_empty_folder_reports_a_useful_error(self):
         self.photo.unlink()
         self.assertIn("No supported photos", self.command(self.album, status=1)[0]["error"])
+
+    def test_default_is_aggressive_and_folder_2x_exports_even_flat_images(self):
+        _, default = self.command(self.album, "--output-parent", self.root)
+        _, explicit = self.command(
+            self.album, "--output-parent", self.root, "--correction", "aggressive"
+        )
+        self.assertEqual(
+            Path(default["result"]).read_bytes(), Path(explicit["result"]).read_bytes()
+        )
+        Image.new("RGB", (12, 18), "gray").save(self.photo)
+        _, event = self.command(self.album, "--output-parent", self.root, "--upscale")
+        self.assertFalse(event["unchanged"])
+        self.assertTrue(event["upscale_backend"])
+        with Image.open(event["result"]) as result:
+            self.assertEqual(result.size, (24, 36))

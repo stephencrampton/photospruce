@@ -72,7 +72,8 @@ def needs_work(d: Diagnostics, plan: Plan) -> bool:
     if d.white - d.black < 12 and d.grain < 1:
         return False
     return (
-        plan.haze > 0.04
+        (plan.strength == 1 and d.white - d.black >= 12)
+        or plan.haze > 0.04
         or d.white < 226
         or d.grain > 1
         or d.block > 0.4
@@ -109,14 +110,26 @@ def enhance(
     mix = 0.0
     trial = forced == name or (not forced and analysis.try_regional)
     review = None
+    render_info = {}
     if trial:
         use_model = worker is not None and min(image.size) >= 64 and wants_model(before)
         candidate, guide_size, errors = render_quality(
             image, small, regions, before, plan, screen, balance, worker if use_model else None
         )
+        render_info = {
+            key: candidate.info[key]
+            for key in ("render_backend", "tile_workers")
+            if key in candidate.info
+        }
         with stage("validation"):
             candidate, result, mix, scores[name], reasons = validate_candidate(
-                image, candidate, before, regions, balance, forced
+                image,
+                candidate,
+                before,
+                regions,
+                balance,
+                forced,
+                offer_weak=correction == "aggressive",
             )
         if errors:
             reasons.insert(0, "model unavailable")
@@ -140,6 +153,7 @@ def enhance(
         margin=None,
         preview_s=round(preview_s, 4),
         quality=dict(
+            **render_info,
             correction=correction,
             dehaze=dehaze,
             faces=len(regions.faces),
