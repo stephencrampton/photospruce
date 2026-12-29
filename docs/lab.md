@@ -213,4 +213,4 @@ The original is always included and wins when no edit qualifies.
 Add synthetic tests under [tests/lab](../tests/lab/) and run `make check`.
 Cover clean photos, the defect you intend to correct and at least one harmful edit.
 The [Mac builder](../macos/build.py) lists shipped engine files explicitly.
-Lab plugins, history, the web server, PyIQA and training weights stay out of the app.
+Lab plugins, history, PyIQA and training weights stay out of the app.

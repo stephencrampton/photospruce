@@ -1,6 +1,7 @@
 #if PHOTOSPRUCE_SMOKE && targetEnvironment(simulator)
 import Foundation
 import Photos
+import CoreLocation
 
 /// Only included in dedicated simulator test builds. Uses the production bridge.
 func runSmokeTest() async {
@@ -46,7 +47,7 @@ private func testAlbum(_ root: URL) async throws {
         throw AlbumError.access
     }
     let name = "Test " + UUID().uuidString
-    let files = ["face.png", "faded.png", "noisy.png"].map { root.appendingPathComponent($0) }
+    let files = ["rotated.jpg", "face.png", "noisy.png"].map { root.appendingPathComponent($0) }
     try await AlbumLibrary.save(files, albumName: name)
     guard let original = AlbumLibrary.albums().first(where: { $0.localizedTitle == name }) else {
         throw AlbumError.missing
@@ -54,20 +55,35 @@ private func testAlbum(_ root: URL) async throws {
     let items = AlbumLibrary.items(in: original)
     guard items.count == 3 else { throw AlbumError.count }
     var edits = [URL]()
+    var originals = [URL: PHAsset]()
+    var sawCapture = false
     for item in items {
         let photo = try await MobileEngine.shared.process(item, in: root, correction: .aggressive, upscale: true)
         guard let copy = photo.result else { throw AlbumError.edit }
+        guard case .asset(let asset) = item else { throw AlbumError.missing }
+        if let location = asset.location, let date = asset.creationDate,
+           abs(location.coordinate.latitude - 50.208333) < 0.0001,
+           Calendar.current.component(.year, from: date) == 2004 { sawCapture = true }
+        originals[copy] = asset
         edits.append(copy)
     }
+    guard sawCapture else { throw AlbumError.capture }
     let output = name + " – Enhanced"
-    try await AlbumLibrary.save(Array(edits.prefix(2)), albumName: output)
+    try await AlbumLibrary.save(Array(edits.prefix(2)), albumName: output, originals: originals)
     guard let copies = AlbumLibrary.albums().first(where: { $0.localizedTitle == output }),
           AlbumLibrary.items(in: copies).count == 2, AlbumLibrary.items(in: original).count == 3
     else { throw AlbumError.save }
+    for (url, item) in zip(edits, AlbumLibrary.items(in: copies)) {
+        guard case .asset(let copy) = item, let source = originals[url],
+              copy.creationDate == source.creationDate,
+              copy.location?.coordinate.latitude == source.location?.coordinate.latitude,
+              copy.location?.coordinate.longitude == source.location?.coordinate.longitude
+        else { throw AlbumError.metadata }
+    }
 }
 
 private enum AlbumError: String, LocalizedError {
-    case access, missing, count, edit, save
+    case access, missing, count, edit, save, capture, metadata
     var errorDescription: String? { "Album test failed at " + rawValue }
 }
 #endif

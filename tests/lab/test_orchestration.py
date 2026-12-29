@@ -85,7 +85,7 @@ class LabTests(unittest.TestCase):
                 "lab",
                 "history.py",
                 "eval/selection.py",
-                "presentation/server.py",
+                "presentation/review.py",
             ):
                 self.assertFalse((package / name).exists())
             folder = root / "photos"

@@ -62,7 +62,7 @@ def upscale(
     source = original if original is not None else image
     if source.size != image.size:
         raise ValueError("AI 2× needs an aligned original of the same size.")
-    _check_size(image, mobile)
+    check_size(image, mobile)
     small = overview(source)
     boxes = faces.detect(small)
     output = _render(image)
@@ -91,7 +91,7 @@ def upscale(
     return output
 
 
-def _check_size(image: Image.Image, mobile: bool) -> None:
+def check_size(image: Image.Image, mobile: bool) -> None:
     w, h = image.size
     limit = 13_000_000 if mobile else 20_000_000
     if w * h > limit or max(w, h) > 32750:

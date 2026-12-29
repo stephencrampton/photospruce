@@ -4,8 +4,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 from photospruce.orchestration.automatic import enhance
 from photospruce.presentation.mobile import process
@@ -29,6 +31,23 @@ class MobileTests(unittest.TestCase):
         self.assertEqual(report["method"], "original")
         self.assertFalse(self.output.exists())
         self.assertEqual(self.source.read_bytes(), data)
+
+    @patch("photospruce.presentation.mobile.enhance")
+    def test_low_space_stops_before_processing(self, enhance):
+        ramp().save(self.source, format="PNG")
+        with patch("photospruce.presentation.mobile.shutil.disk_usage") as usage:
+            usage.return_value.free = 512 * 384 * 4
+            with self.assertRaisesRegex(OSError, "storage"):
+                process(str(self.source), str(self.output), "aggressive", True)
+        enhance.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    @patch("photospruce.presentation.mobile.enhance")
+    def test_large_upscale_rejected_before_processing(self, enhance):
+        Image.new("1", (4000, 3500)).save(self.source, format="PNG")
+        with self.assertRaisesRegex(ValueError, "13 MP"):
+            process(str(self.source), str(self.output), "aggressive", True)
+        enhance.assert_not_called()
 
     def test_both_settings_match_mac_and_preserve_alpha(self):
         rgba = ramp(0.43, 74).convert("RGBA")
@@ -56,6 +75,40 @@ class MobileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_bridge("unknown")
         self.assertEqual(self.output.read_bytes(), b"previous")
+
+    def test_rotated_capture_metadata_survives_upscale(self):
+        metadata = Image.Exif()
+        metadata[271] = "Test Camera"
+        metadata[272] = "Model 1"
+        metadata[274] = 6
+        metadata[34665] = {
+            36867: "2008:09:10 12:34:56",
+            36881: "-07:00",
+            33434: IFDRational(1, 120),
+            42033: "body serial",
+            42036: "Test Lens",
+            40962: 512,
+            40963: 384,
+        }
+        metadata[34853] = {
+            1: "S",
+            2: tuple(map(IFDRational, (12, 34, 56))),
+            3: "E",
+            4: tuple(map(IFDRational, (78, 9, 10))),
+        }
+        ramp().save(self.source, format="JPEG", exif=metadata)
+        self.output = self.root / "result.jpg"
+        process(str(self.source), str(self.output), "conservative", True)
+        with Image.open(self.output) as edited:
+            exif = edited.getexif()
+            self.assertEqual((exif[271], exif[272], exif[274]), ("Test Camera", "Model 1", 1))
+            details = exif.get_ifd(34665)
+            self.assertEqual((details[40962], details[40963]), (768, 1024))
+            self.assertEqual(edited.size, (768, 1024))
+            for tag in (36867, 36881, 33434, 42036):
+                self.assertEqual(details[tag], metadata[34665][tag])
+            self.assertNotIn(42033, details)
+            self.assertEqual(exif.get_ifd(34853), metadata[34853])
 
     def test_2x_even_when_no_tone_correction_is_needed(self):
         ramp().save(self.source, format="PNG")

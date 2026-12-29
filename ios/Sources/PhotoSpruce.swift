@@ -21,6 +21,7 @@ private struct Workspace: View {
     @State private var correction = Correction.aggressive
     @State private var upscale = false
     @State private var showingAlbums = false
+    @State private var showingPrivacy = false
     @State private var progress: String?
     @State private var message: String?
     @State private var saved = false
@@ -49,9 +50,14 @@ private struct Workspace: View {
             .navigationTitle("PhotoSpruce")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingPrivacy = true } label: {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                    }
+                }
                 if let photo {
                     ToolbarItem(placement: .topBarLeading) {
-                        PhotosPicker(selection: $selection, matching: .images) {
+                        PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current) {
                             Label("Open photo", systemImage: "photo.badge.plus")
                         }
                     }
@@ -81,6 +87,24 @@ private struct Workspace: View {
             }
             .fullScreenCover(isPresented: $showingAlbums) {
                 AlbumWorkspace().preferredColorScheme(.dark).tint(jade)
+            }
+            .sheet(isPresented: $showingPrivacy) {
+                NavigationStack {
+                    List {
+                        Section("On this device") {
+                            Text("PhotoSpruce processes photos locally. It does not collect or share your photos, track you, or send analytics. It detects faces to check and improve detail without identifying anyone or keeping face profiles.")
+                        }
+                        Section("Your photo library") {
+                            Text("Pick individual photos or grant full access to browse albums. You can change access in Settings. Photos may download originals from iCloud and sync saved copies according to your settings.")
+                        }
+                        Section("Copies and deletion") {
+                            Text("Saved copies keep available camera details, capture dates and GPS locations. Sharing a copy can reveal where and when you took the photo. Review its location in Photos before sharing.")
+                            Text("PhotoSpruce uses temporary files for editing. Closing an album or replacing a photo clears the previous edits. Remaining temporary edits are cleared when you start editing in a new session. Delete saved copies in Photos.")
+                        }
+                    }
+                    .navigationTitle("Privacy Policy")
+                    .toolbar { Button("Done") { showingPrivacy = false } }
+                }
             }
             .onChange(of: correction) { _, _ in resetEdit() }
             .onChange(of: upscale) { _, _ in resetEdit() }
@@ -114,7 +138,7 @@ private struct Workspace: View {
                 .font(.system(.title, design: .rounded, weight: .semibold))
             Text("Restore light, colour and detail in your photos.")
                 .foregroundStyle(.secondary)
-            PhotosPicker(selection: $selection, matching: .images) {
+            PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current) {
                 Label("Choose Photo", systemImage: "photo")
             }.buttonStyle(ActionStyle())
             Button { showingAlbums = true } label: {
@@ -170,8 +194,8 @@ private struct Workspace: View {
             guard let data = try await item.loadTransferable(type: Data.self) else {
                 throw MobileEngine.Failure.unreadable
             }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let folder = MobileEngine.scratch.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let url = folder.appendingPathComponent("original")
             do {
                 try data.write(to: url, options: .atomic)

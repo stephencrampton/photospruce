@@ -79,10 +79,15 @@ enum AlbumLibrary {
         return (0..<assets.count).map { AlbumItem.asset(assets.object(at: $0)) }
     }
 
-    static func save(_ urls: [URL], albumName name: String?) async throws {
+    static func save(_ urls: [URL], albumName name: String?, originals: [URL: PHAsset] = [:]) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             let copies = urls.compactMap { url -> PHObjectPlaceholder? in
                 let request = PHAssetCreationRequest.forAsset()
+                // Photos may have a corrected date or location independent of the file.
+                if let asset = originals[url] {
+                    if let date = asset.creationDate { request.creationDate = date }
+                    if let location = asset.location { request.location = location }
+                }
                 request.addResource(with: .photo, fileURL: url, options: nil)
                 return request.placeholderForCreatedAsset
             }
@@ -102,9 +107,10 @@ struct AlbumWorkspace: View {
     @State private var albums = [PHAssetCollection]()
     @State private var picked = [PhotosPickerItem]()
     @State private var access: PHAuthorizationStatus?
-    @State private var root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    @State private var root = MobileEngine.scratch.appendingPathComponent(UUID().uuidString)
     @State private var photos = [Photo]()
     @State private var selected = Set<URL>()
+    @State private var originals = [URL: PHAsset]()
     @State private var index = 0
     @State private var comparison = Comparison.split
     @State private var progress = 0
@@ -207,7 +213,7 @@ struct AlbumWorkspace: View {
                 Text("Tap an album to enhance its still photos. Review the results before saving copies. Originals stay untouched.")
             }
             Section {
-                PhotosPicker(selection: $picked, maxSelectionCount: nil, matching: .images) {
+                PhotosPicker(selection: $picked, maxSelectionCount: nil, matching: .images, preferredItemEncoding: .current) {
                     Label("Select Multiple Photos", systemImage: "photo.on.rectangle")
                 }
             } footer: { Text("Use the system picker without granting full library access.") }
@@ -286,6 +292,7 @@ struct AlbumWorkspace: View {
                     unchanged += 1
                 } else {
                     photos.append(edit)
+                    if case .asset(let asset) = item, let url = edit.result { originals[url] = asset }
                     selected.insert(edit.id)
                 }
             } catch {
@@ -313,7 +320,7 @@ struct AlbumWorkspace: View {
         let urls = photos.filter { selected.contains($0.id) }.compactMap(\.result)
         let name = access == .authorized ? albumTitle + " – Enhanced" : nil
         do {
-            try await AlbumLibrary.save(urls, albumName: name)
+            try await AlbumLibrary.save(urls, albumName: name, originals: originals)
             saved = true
         } catch { message = error.localizedDescription }
     }

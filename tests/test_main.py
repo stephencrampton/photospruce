@@ -13,11 +13,6 @@ class EntryPointTests(unittest.TestCase):
         self.assertEqual(main(["review", "photos"]), 0)
         review.assert_called_once_with(["photos"])
 
-    @patch("photospruce.presentation.server.main")
-    def test_web_command(self, serve):
-        self.assertEqual(main(["web"]), 0)
-        serve.assert_called_once_with()
-
     def test_package_dispatch(self):
         with patch("photospruce.cli.collection", return_value=7) as command:
             self.assertEqual(photospruce.main(("collection", "photos", "--dry-run")), 7)

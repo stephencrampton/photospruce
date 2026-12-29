@@ -1,4 +1,4 @@
-"""Route PhotoSpruce commands without loading the viewer or models at startup."""
+"""Route PhotoSpruce commands without loading models at startup."""
 
 import sys
 from collections.abc import Sequence
@@ -23,11 +23,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .cli import collection
 
         return collection(argv[1:])
-    if argv == ["web"]:
-        from .presentation.server import main as serve
-
-        serve()
-        return 0
 
     from .cli import photos
 

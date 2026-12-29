@@ -7,6 +7,7 @@ import json
 import os
 import plistlib
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -15,6 +16,50 @@ from pathlib import Path
 IOS = Path(__file__).resolve().parent
 ROOT = IOS.parent
 VERSION = "python3.13"
+
+# These native modules ship in the upstream development distributions. hashlib
+# can still use CPython's built-in hash implementations without OpenSSL.
+EXCLUDE = (
+    "_test*",
+    "_ctypes_test",
+    "_xxtestfuzz",
+    "xxlimited*",
+    "xxsubtype",
+    "_ssl",
+    "_hashlib",
+    "_sqlite3",
+    "_dbm",
+    "PIL._imagingtk",
+)
+
+
+def write_privacy(framework: Path) -> None:
+    """Keep declarations with the native code that imports each API."""
+    files = ("FileTimestamp", "C617.1")  # app-private resources and temporary photos
+    time = ("SystemBootTime", "35F9.1")  # elapsed processing time
+    disk = ("DiskSpace", "E174.1")  # room for the next edit
+    reasons = {
+        "Python": [files, time, disk],
+        "cv2.cv2": [files, time],
+        "PIL._imaging": [files],
+    }.get(framework.stem)
+    if not reasons:
+        return
+    path = framework / "PrivacyInfo.xcprivacy"
+    if path.exists():
+        raise ValueError(f"Review upstream privacy declarations before replacing {path}")
+    manifest = {
+        "NSPrivacyTracking": False,
+        "NSPrivacyCollectedDataTypes": [],
+        "NSPrivacyAccessedAPITypes": [
+            {
+                "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategory" + category,
+                "NSPrivacyAccessedAPITypeReasons": [reason],
+            }
+            for category, reason in reasons
+        ],
+    }
+    path.write_bytes(plistlib.dumps(manifest))
 
 
 def fetch(cache: Path, spec: str) -> Path:
@@ -49,10 +94,46 @@ def fetch(cache: Path, spec: str) -> Path:
     return dest
 
 
+def prepare_library(binary: Path) -> None:
+    """Give each native module its installed framework name before signing."""
+    name = f"@rpath/{binary.name}.framework/{binary.name}"
+    if binary.name != "cv2.cv2":
+        subprocess.run(["/usr/bin/install_name_tool", "-id", name, binary], check=True)
+        return
+
+    # The pinned OpenCV wheel builds a standalone MH_BUNDLE with only system
+    # dependencies. Reuse its unused CI-only LC_RPATH for LC_ID_DYLIB. This
+    # leaves all segment offsets, code, bindings and data unchanged.
+    with binary.open("r+b") as file:
+        magic, _, _, kind, count, size, _, _ = struct.unpack("<8I", file.read(32))
+        if magic != 0xFEEDFACF or kind != 8:
+            raise ValueError("Review the new OpenCV wheel's Mach-O format")
+        commands = file.read(size)
+        offset = 0
+        for _ in range(count):
+            cmd, length = struct.unpack_from("<II", commands, offset)
+            if cmd == 0x8000001C:  # LC_RPATH
+                path = commands[offset + 12 : offset + length].rstrip(b"\0")
+                header = struct.pack("<6I", 13, length, 24, 0, 0x10000, 0x10000)
+                identity = header + name.encode() + b"\0"
+                if not path.startswith(b"/Users/runner/") or len(identity) > length:
+                    break
+                file.seek(12)
+                file.write(struct.pack("<I", 6))  # MH_DYLIB
+                file.seek(32 + offset)
+                file.write(identity.ljust(length, b"\0"))
+                return
+            offset += length
+    raise ValueError("Unexpected OpenCV build path. Review the pinned wheel.")
+
+
 def extensions(app: Path, base: Path, template: dict) -> None:
     """Convert native extensions into iOS frameworks for CPython's AppleFrameworkLoader."""
     for binary in list(base.rglob("*.so")):
         name = str(binary.relative_to(base)).split(".")[0].replace("/", ".")
+        if any(Path(name).match(pattern) for pattern in EXCLUDE):
+            binary.unlink()
+            continue
         folder = app / "Frameworks" / (name + ".framework")
         folder.mkdir(parents=True)
         identifier = os.environ["PRODUCT_BUNDLE_IDENTIFIER"] + "." + name.replace("_", "-")
@@ -65,12 +146,14 @@ def extensions(app: Path, base: Path, template: dict) -> None:
         (folder / "Info.plist").write_bytes(plistlib.dumps(info))
         binary.rename(folder / name)
         (folder / name).chmod(0o755)
+        prepare_library(folder / name)
         marker = binary.with_suffix(".fwork")
         marker.write_text(str((folder / name).relative_to(app)) + "\n")
         (folder / (name + ".origin")).write_text(str(marker.relative_to(app)) + "\n")
         privacy = binary.parent / (name.split(".")[-1] + ".xcprivacy")
         if privacy.exists():
             privacy.rename(folder / "PrivacyInfo.xcprivacy")
+        write_privacy(folder)
 
 
 def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
@@ -83,7 +166,20 @@ def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
     target = xc / ("ios-arm64" if device else "ios-arm64_x86_64-simulator")
     app = work / "payload"
     lib = app / "python/lib" / VERSION
-    skip = shutil.ignore_patterns("__pycache__", "test", "tests", "idlelib", "ensurepip", "tkinter")
+    skip = shutil.ignore_patterns(
+        "__pycache__",
+        "test",
+        "tests",
+        "idlelib",
+        "ensurepip",
+        "tkinter",
+        "turtledemo",
+        "sqlite3",
+        "dbm",
+        "venv",
+        "pydoc_data",
+        "ssl.py",
+    )
     shutil.copytree(xc / "lib" / VERSION, lib, ignore=skip)
     shutil.copytree(target / ("lib-" + arch) / VERSION, lib, dirs_exist_ok=True)
     site = lib / "site-packages"
@@ -93,7 +189,9 @@ def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
                 # No training or development tools, unused Haar cascades or test extensions.
                 if {"tests", "include", "__pycache__"}.intersection(Path(file).parts):
                     continue
-                if file.endswith((".pyi", ".xml")) or "_tests.cpython-" in file:
+                if file.endswith((".pyi", ".xml", ".a", ".pxd", ".pyx", ".pc", ".h")):
+                    continue
+                if "_tests.cpython-" in file:
                     continue
                 wheel.extract(file, site)
 
@@ -105,6 +203,7 @@ def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
     shutil.copytree(
         target / "Python.framework", framework, ignore=shutil.ignore_patterns("Headers")
     )
+    write_privacy(framework)
     shutil.copytree(target / "Python.framework", work / "Python.framework")
     if not device:
         subprocess.run(

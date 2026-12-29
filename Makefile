@@ -2,12 +2,16 @@
 
 UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
 
-.PHONY: help install test check format clean api mac ios test-mobile test-album build-simulator
+BUILD_NUMBER ?= $(shell awk '/^CURRENT_PROJECT_VERSION / {print $$3}' ios/PhotoSpruce.xcconfig)
+ARCHIVE = build/PhotoSpruce-$(BUILD_NUMBER).xcarchive
+
+.PHONY: help install test check format clean mac ios ios-archive test-mobile test-album build-simulator
 
 help:
 	@echo "Available commands:"
 	@echo "  make mac       Build dist/PhotoSpruce.dmg on Apple Silicon"
 	@echo "  make ios       Compile the unsigned iPhone and iPad app in Xcode"
+	@echo "  make ios-archive BUILD_NUMBER=$(BUILD_NUMBER)  Sign and verify a local iOS archive"
 	@echo "  make test-mobile  Compare iPhone and iPad simulator results with Mac"
 	@echo "  make test-album   Test album imports and saves in a disposable simulator"
 	@echo "  make install   Install uv and project dependencies"
@@ -15,11 +19,9 @@ help:
 	@echo "  make check     Run tests, lint and formatting checks"
 	@echo "  make format    Format and lint code with Ruff"
 	@echo "  make clean     Remove temporary files and caches"
-	@echo "  make api       Open the local service at http://127.0.0.1:8000"
 	@echo "  make help      Show this help message"
 	@echo ""
 	@echo "Usage:"
-	@echo "  uv run spruce web"
 	@echo "  uv run spruce collection ./photos --dry-run"
 	@echo "  uv run spruce collection ./photos --background"
 	@echo "  uv run spruce image.jpg"
@@ -32,6 +34,12 @@ mac:
 
 ios:
 	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+
+ios-archive:
+	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release \
+		-destination 'generic/platform=iOS' -archivePath "$(ARCHIVE)" \
+		CURRENT_PROJECT_VERSION="$(BUILD_NUMBER)" archive
+	/usr/bin/python3 ios/verify.py "$(ARCHIVE)"
 
 build-simulator:
 	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Debug \
@@ -84,6 +92,3 @@ clean:
 	rm -rf build dist .coverage htmlcov
 	find photospruce tests -type d -name __pycache__ -prune -exec rm -rf {} +
 	find photospruce tests -type f -name '*.pyc' -delete
-
-api:
-	"$(UV)" run --locked python -m photospruce.presentation.server

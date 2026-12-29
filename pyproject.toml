@@ -1,6 +1,6 @@
 [project]
 name = "photospruce"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local photo enhancement in Python with an optional macOS interface"
 readme = "README.md"
 license = "MIT"
@@ -11,8 +11,6 @@ dependencies = [
     "numpy>=2.4.6",
     "opencv-python>=4.10,<5",
     "pillow-heif>=1.0",
-    "fastapi>=0.115",
-    "uvicorn>=0.34",
     "spandrel>=0.4.1,<0.5",
     "torch>=2.6",
     "psutil>=6",
@@ -27,7 +25,6 @@ seedvr2 = [
 [project.scripts]
 spruce = "photospruce:main"
 enhance = "photospruce:main"
-enhance-web = "photospruce.presentation.server:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -56,6 +53,9 @@ include = [
     "/ios/PythonBridge.h",
     "/ios/Tests/*.py",
     "/ios/embed.py",
+    "/ios/verify.py",
+    "/ios/Sources/*.xcprivacy",
+    "/docs/release.md",
     "/ios/dependencies.json",
     "/ios/PhotoSpruce.xcodeproj/project.pbxproj",
     "/ios/PhotoSpruce.xcconfig",
@@ -74,7 +74,6 @@ include = [
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18.1",
     "ruff>=0.17.8",
 ]
 

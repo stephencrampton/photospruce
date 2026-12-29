@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 from photospruce.image.photos import load_photo, save_photo
 from photospruce.orchestration.automatic import enhance
@@ -23,20 +24,57 @@ def simctl(*args):
 
 
 def fixtures(folder):
+    metadata = Image.Exif()
+    metadata[271] = "PhotoSpruce Test"
+    metadata[272] = "Test Camera"
+    metadata[34665] = {
+        36867: "2004:05:06 07:08:09",
+        36881: "+00:00",
+        33434: IFDRational(1, 60),
+        34855: 200,
+        42036: "Test Lens",
+    }
+    metadata[34853] = {
+        1: "N",
+        2: tuple(map(IFDRational, (50, 12, 30))),
+        3: "W",
+        4: tuple(map(IFDRational, (2, 10, 5))),
+    }
     for name in ("dark", "noisy", "faded"):
         shutil.copyfile(
             ROOT / f"docs/benchmarks/fixtures/{name}-before.png", folder / f"{name}.png"
         )
     ramp().save(folder / "clean.png")
-    bright_face().save(folder / "face.png")
+    bright_face().save(folder / "face.png", exif=metadata)
     cast = gradient(offsets=(28, -12, 34))
     cast.save(folder / "cast.png")
     cast.putalpha(155)
     cast.save(folder / "alpha.png")
-    orientation = Image.Exif()
-    orientation[274] = 6
-    ramp(0.45, 72).save(folder / "rotated.jpg", exif=orientation)
-    ramp(0.45, 72).save(folder / "scan.heic", format="HEIF")
+    ramp(0.45, 72).save(folder / "scan.heic", format="HEIF", exif=metadata)
+    metadata[274] = 6
+    ramp(0.45, 72).save(folder / "rotated.jpg", exif=metadata)
+
+
+def verify_metadata(image):
+    exif = image.getexif()
+    camera = exif.get_ifd(34665)
+    gps = exif.get_ifd(34853)
+    if (
+        exif.get(271) != "PhotoSpruce Test"
+        or exif.get(272) != "Test Camera"
+        or exif.get(274) != 1
+        or camera.get(36867) != "2004:05:06 07:08:09"
+        or camera.get(36881) != "+00:00"
+        or camera.get(34855) != 200
+        or camera.get(42036) != "Test Lens"
+        or abs(float(camera.get(33434, 0)) - 1 / 60) > 0.00001
+        or (camera.get(40962), camera.get(40963)) != image.size
+        or gps.get(1) != "N"
+        or gps.get(3) != "W"
+        or gps.get(2) != (50, 12, 30)
+        or gps.get(4) != (2, 10, 5)
+    ):
+        raise AssertionError((image.filename, exif, camera, gps))
 
 
 def verify(source, folder):
@@ -55,6 +93,8 @@ def verify(source, folder):
                 raise AssertionError("Face check mismatch")
             print("AI 2× face compatibility", score)
         with Image.open(folder / "2x.png") as result:
+            if source.name == "face.png":
+                verify_metadata(result)
             if result.size != target.size or (
                 source.name == "alpha.png" and result.getchannel("A").getextrema() != (155, 155)
             ):
@@ -76,6 +116,8 @@ def verify(source, folder):
             print(source.name, level, "original kept")
             continue
         with Image.open(output) as actual:
+            if source.name in ("face.png", "rotated.jpg", "scan.heic"):
+                verify_metadata(actual)
             if source.suffix in (".jpg", ".heic"):
                 if actual.format != "JPEG":
                     raise AssertionError("Expected a JPEG export")

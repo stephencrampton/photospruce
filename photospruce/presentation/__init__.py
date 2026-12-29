@@ -1,1 +1,1 @@
-"""Offline review galleries and the local web viewer."""
+"""Offline review galleries and native app bridges."""

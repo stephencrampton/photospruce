@@ -6,6 +6,13 @@ import UniformTypeIdentifiers
 actor MobileEngine {
     static let shared = MobileEngine()
 
+    // Shared across windows. Only clear our own previous session on first use.
+    static let scratch: URL = {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PhotoSpruceEdits")
+        try? FileManager.default.removeItem(at: root)
+        return root
+    }()
+
     enum Failure: LocalizedError {
         case unreadable, large, write
         var errorDescription: String? {
@@ -45,7 +52,15 @@ actor MobileEngine {
         guard let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               let writer = CGImageDestinationCreateWithURL(input as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { throw Failure.unreadable }
-        CGImageDestinationAddImage(writer, frame, nil)
+        // ImageIO has already rotated the pixels. Preserve capture properties
+        // in the lossless intermediate without applying the rotation twice.
+        var tiff = info[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+        tiff[kCGImagePropertyTIFFOrientation] = 1
+        var metadata: [CFString: Any] = [kCGImagePropertyTIFFDictionary: tiff,
+                                         kCGImagePropertyOrientation: 1]
+        metadata[kCGImagePropertyExifDictionary] = info[kCGImagePropertyExifDictionary]
+        metadata[kCGImagePropertyGPSDictionary] = info[kCGImagePropertyGPSDictionary]
+        CGImageDestinationAddImage(writer, frame, metadata as CFDictionary)
         guard CGImageDestinationFinalize(writer) else {
             try? FileManager.default.removeItem(at: input)
             throw Failure.write

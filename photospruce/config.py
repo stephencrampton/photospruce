@@ -1,4 +1,4 @@
-"""Runtime paths and defaults shared by the command line and the viewer."""
+"""Runtime paths and defaults for the command line."""
 
 import os
 import shutil

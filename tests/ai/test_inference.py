@@ -15,7 +15,7 @@ from tests.support import photo_file
 class InferenceTests(unittest.TestCase):
     def setUp(self):
         self.root, self.source, self.image = photo_file(self)
-        # Use a private lock even while the local viewer is running.
+        # Use a private lock to avoid interfering with other runs.
         self.enterContext(
             patch("photospruce.ai.inference.tempfile.gettempdir", return_value=str(self.root))
         )

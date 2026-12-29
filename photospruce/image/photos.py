@@ -47,7 +47,13 @@ def load_photo(
         return ImageOps.exif_transpose(original)
 
 
-def save_photo(path: Path, result: Image.Image, original: Image.Image | None = None) -> None:
+def save_photo(
+    path: Path,
+    result: Image.Image,
+    original: Image.Image | None = None,
+    *,
+    exif: Image.Exif | None = None,
+) -> None:
     """Create a new file, copying supported metadata and PNG alpha from the original."""
     fmt = OUTPUTS[path.suffix.lower()]
     options: dict[str, int | bytes] = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {}
@@ -58,10 +64,12 @@ def save_photo(path: Path, result: Image.Image, original: Image.Image | None = N
             if alpha.size != result.size:
                 alpha = alpha.resize(result.size, Image.Resampling.BICUBIC)
             result.putalpha(alpha)
-        if exif := original.getexif():
-            options["exif"] = exif.tobytes()
+        if exif is None:
+            exif = original.getexif()
         if original.mode in {"RGB", "RGBA"} and original.info.get("icc_profile"):
             options["icc_profile"] = original.info["icc_profile"]
+    if exif:
+        options["exif"] = exif.tobytes()
     # Keep exclusive creation even after preflight, including for symlinks.
     file = path.open("xb")
     try:

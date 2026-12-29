@@ -81,8 +81,12 @@ works offline once the photo is on the device. PhotoSpruce never needs an
 image server. Photos may first need to fetch an iCloud original.
 
 Edits to PNGs preserve transparency. JPEG and HEIC inputs produce JPEG copies.
-The mobile app omits EXIF metadata and Live Photo motion. Apple ImageIO decodes
-HEIC on iOS, so pixels may differ from Mac decoding even with identical settings.
+Mobile copies retain available camera and lens details, exposure, capture time
+and **GPS location**. Review location in Photos before sharing. Album saves also
+use the source asset's date and location when Photos supplies them. The system
+picker may omit information. Live Photo motion, embedded thumbnails, serial
+numbers and maker notes are omitted. Apple ImageIO decodes HEIC on iOS, so
+pixels may differ from Mac decoding even with identical settings.
 
 ### How the mobile build works
 
@@ -97,7 +101,8 @@ for Pillow, NumPy and OpenCV. It checks each download against
 sandbox is disabled for this target because packaging creates nested framework
 files. The installed app runs in the standard iOS sandbox.
 
-Run `make ios` for an unsigned device build. With uv and an iOS simulator
+Run `make ios` for an unsigned device build. See the [TestFlight guide](docs/release.md)
+for signed archives, release checks and external testing. With uv and an iOS simulator
 runtime installed, `make test-mobile` runs the production bridge on simulated
 iPhone and iPad devices using a separate test bundle. It compares both
 correction levels against Mac decisions, review reasons and output pixels.
@@ -164,7 +169,7 @@ uv run spruce lab docs/benchmarks/fixtures/faded-before.png --preset restore
 
 ## Run PhotoSpruce with Python
 
-The Python CLI and local browser viewer run independently of SwiftUI.
+The Python CLI runs independently of SwiftUI.
 With [uv](https://docs.astral.sh/uv/) installed, run these commands from
 the repository root in a terminal or PowerShell. Replace `image.jpg` with
 a photo of your own.
@@ -184,7 +189,7 @@ to see the same CLI through Python.
 - [Batch processing](#batch-processing) for a single directory
 - [Automatic collections](#automatic-collections) for nested folders, recovery and review
 - [Optional SeedVR2 support](#optional-seedvr2-support) and [model comparison](#compare-four-models)
-- [Local browser viewer and API](#local-viewer-and-api) and [development](#development)
+- [Development](#development)
 
 On macOS, `make install` automates Python setup. It installs uv if missing, syncs
 `uv.lock`, and checks the console command. On iCloud Drive, macOS can hide the
@@ -220,8 +225,8 @@ start with a conventional preset.
 
 ## Facial detail and compatibility
 
-Choose **Aggressive** on iPhone, iPad or Mac, or use **Pop** in the viewer or
-CLI. PhotoSpruce automatically looks for small and overexposed faces. It
+Choose **Aggressive** on iPhone, iPad or Mac, or use **Pop** in the CLI.
+PhotoSpruce automatically looks for small and overexposed faces. It
 increases local contrast around faint edges and uses detail from colour
 channels that still have highlight information. Corrections taper at the face
 boundary. Fully white pixels have no texture to recover. PhotoSpruce does not
@@ -261,7 +266,7 @@ for the score calculation and JSON fields.
 
 ## AI 2× and acceleration
 
-Enable **AI 2×** before enhancing in either Apple app or the local web viewer.
+Enable **AI 2×** before enhancing in either Apple app.
 For individual files, batches and resumable collections use `--upscale`.
 
 ```sh
@@ -318,7 +323,7 @@ The optional SCUNet and SeedVR2 workers have separate device controls.
   small preview on a 16 GB machine.
 - `--timeout 600` sets the maximum seconds per model invocation, including a
   whole group in batch mode. A lock prevents concurrent model runs across
-  this user's local CLI and viewer sharing the same temporary directory.
+  this user's CLI processes sharing the same temporary directory.
 
 ## Batch processing
 
@@ -634,7 +639,7 @@ benchmarks since resumed jobs skip previously completed files.
 On Apple Silicon, installing MLX-Gen enables Hybrid, all four comparison
 models and the SeedVR2 3B 4-bit default at 35% strength with seed 42.
 Allow several GB for the model download. To return to the base install,
-run `uv sync --locked` and restart the viewer.
+run `uv sync --locked`.
 
 ```sh
 uv sync --locked --extra seedvr2
@@ -696,42 +701,6 @@ when available or CPU otherwise. PhotoSpruce also reuses weights from the
 previous `~/.cache/photo-enhancer/` directory. Large images are processed in overlapping
 tiles with 64 pixels of context. SeedVR2 uses the [MLX-Gen packages](https://github.com/lpalbou/mlx-gen/blob/main/docs/upscaling.md).
 
-## Local viewer and API
-
-```sh
-uv run spruce web
-```
-
-You can also use `make api`. The original `enhance` and `enhance-web` commands remain available.
-
-Open [the local viewer](http://127.0.0.1:8000) on the same computer. Choose a photo,
-preset and strength, select **Enhance photo**, then drag the divider to compare.
-With the optional models installed, choose **Compare all 4**, then **Compare models**. Pick any two results
-with the left and right menus, or select Original on the left. Switch pairs
-without rerunning inference. Download the right-hand image or the full sheet.
-The viewer starts at a 1280 px preview. Select full resolution and run again
-for a full-size PNG. Use Control-C in the terminal to stop the service.
-
-The service binds to loopback and processes one job at a time. It accepts
-up to 32 MiB and 24 million pixels per input, with four waiting jobs and 16
-total jobs. Temporary uploads and results are removed about ten minutes after
-completion or on normal shutdown. Keep this unauthenticated service local.
-
-```sh
-curl -H 'Content-Type: application/octet-stream' --data-binary @image.jpg \
-  'http://127.0.0.1:8000/jobs?extension=jpg&preset=natural&strength=0.35&preview=1280'
-```
-
-Poll `GET /jobs/{id}` using the returned ID. Once the status is `done`, read
-`GET /jobs/{id}/before` and `GET /jobs/{id}/after` for the oriented PNGs. The
-other states are `queued`, `processing` and `failed`. A failed job has an
-`error` field.
-
-Add `compare_models=true` to the upload query for a model comparison.
-Progress includes the active model. Completed jobs return `models`, `seconds`
-and per-model `errors`. Request `/jobs/{id}/sheet` or `/jobs/{id}/{model}`
-using a returned model key. The original is still available at `/before`.
-
 ## Files and privacy
 
 The CLI defaults to the source format for JPEG and PNG, and JPEG for HEIC
@@ -780,11 +749,11 @@ the Python development environment alone. `make clean` deletes the DMG.
 | Read, restore, compare and save images | `image/` |
 | Detect and correct colour casts | `color/` |
 | Load restoration models and run inference | `ai/` |
-| Serve the local viewer and build offline review galleries | `presentation/` |
-| Edit the viewer, review template or logo | `static/` |
+| Build offline review galleries | `presentation/` |
+| Edit the review template or logo | `static/` |
 | Detect faces, restore facial detail, score compatibility and build masks | `faces/` |
 | Measure changes, rank candidates and flag edits for review | `eval/` |
-| Process batches, resume collections and run viewer jobs | `orchestration/` |
+| Process batches and resume collections | `orchestration/` |
 | Configure defaults, paths, formats and model names | `config.py`, `constants.py` |
 | Trace events, measurements and local run history | `logging.py`, `metrics.py`, `db.py`, `history.py` |
 
