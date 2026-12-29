@@ -54,7 +54,7 @@ class UpscaleTests(unittest.TestCase):
             rng.random(gray.shape, dtype="f"),
             rng.random((*gray.shape, 2), dtype="f"),
             np.arange(256, dtype="f"),
-            rng.random((256, 3), dtype="f") * 12,
+            rng.random((256, 3), dtype="f") * np.array([24, 6, -80], dtype="f"),
             Plan(1, 0.3, 0.25, 0.44, 0.7, 0.34, False),
         ]
         actual = accelerate.finish(*args)

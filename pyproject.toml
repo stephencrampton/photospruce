@@ -59,6 +59,7 @@ include = [
     "/ios/PhotoSpruce.xcodeproj/project.pbxproj",
     "/ios/PhotoSpruce.xcconfig",
     "/docs/lab.md",
+    "/docs/benchmarks/fixtures/birthday-cast.jpg",
     "/docs/benchmarks/fixtures/dark-before.png",
     "/docs/benchmarks/fixtures/noisy-before.png",
     "/macos/Sources/*.swift",

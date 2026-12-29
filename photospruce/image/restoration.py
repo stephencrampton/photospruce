@@ -213,13 +213,12 @@ def finish_tile(
     chroma = arr - y[:, :, None]
     bias = offset[index]
     # Do not invert local colours to compensate for a cast detected elsewhere.
-    chroma -= (
-        bias
-        * (0.28 + 0.72 * unit(np.sum(chroma * bias, axis=2) / (np.sum(bias * bias, axis=2) + 1)))[
-            :, :, None
-        ]
-    )
     change, face = cv2.split(regional)
+    magnitude2 = np.sum(bias * bias, axis=2)
+    weight = 0.28 + 0.72 * unit(np.sum(chroma * bias, axis=2) / (magnitude2 + 1))
+    # Feather large corrections down to the facial colour drift budget.
+    weight *= 1 - face * unit(1 - 24 / np.sqrt(magnitude2 + 1))
+    chroma -= bias * weight[:, :, None]
     # Suppress isolated chroma noise before applying selective vibrance.
     if not plan.monochrome:
         radius = 0.9 + 1.5 * plan.denoise

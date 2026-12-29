@@ -112,6 +112,8 @@ def exercise(device):
         cases.mkdir()
         status = cases / "status"
         fixtures(cases)
+        birthday = ROOT / "docs/benchmarks/fixtures/birthday-cast.jpg"
+        shutil.copyfile(birthday, cases / birthday.name)
         sources = sorted(cases.iterdir())
         for source in sources:
             folder = cases / source.stem

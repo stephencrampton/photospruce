@@ -155,8 +155,10 @@ def torch_finish(device, arr, edges, regional, curve, offset, plan):
         index = y.round().clamp(0, 255).long()
         c = rgb - y[..., None]
         bias = tensor(offset)[index]
-        weight = (c * bias).sum(-1) / (bias.square().sum(-1) + 1)
-        c -= bias * (0.28 + 0.72 * weight.clamp(0, 1))[..., None]
+        magnitude2 = bias.square().sum(-1)
+        weight = 0.28 + 0.72 * ((c * bias).sum(-1) / (magnitude2 + 1)).clamp(0, 1)
+        weight *= 1 - face * (1 - 24 / (magnitude2 + 1).sqrt()).clamp(0, 1)
+        c -= bias * weight[..., None]
         if not plan.monochrome:
             amount = (0.16 + 0.68 * plan.denoise + 0.16 * plan.deblock) * (1 - 0.7 * edge)
             c += (blur(c, 0.9 + 1.5 * plan.denoise) - c) * amount[..., None]

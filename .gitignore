@@ -21,8 +21,9 @@ dist/
 *.[dD][nN][gG]
 photos/
 
-# The only raster artwork tracked in this project.
+# App artwork and the approved, metadata-free regression photo.
 !/branding/photospruce.png
+!/docs/benchmarks/fixtures/birthday-cast.jpg
 
 # Private collection state and comparison galleries
 .photospruce/

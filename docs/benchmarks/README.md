@@ -14,6 +14,28 @@ The test uses a clean 1024 × 768 grayscale ramp and three controlled degradatio
 
 The figures and images above come from the five-file worker benchmark, including one repeated noisy case. The worker processed the first noisy frame in 5.30 seconds and the second in 3.53 seconds. The collection took 9.93 seconds with 5.04 CPU seconds and 823.6 MiB peak sampled RSS. The later end-to-end benchmark measured 33.87 dB on the noisy case and took 9.93 seconds including interpreter startup and exit. Small timing differences between runs are expected.
 
+## Birthday scan
+
+The [birthday photo](fixtures/birthday-cast.jpg) was supplied for public regression
+testing. The fixture omits EXIF and Photoshop metadata and decodes to the same
+RGB pixels as the supplied JPEG. There is no clean reference for this scan.
+
+Blue is nearly absent in much of the scan, including areas with visible red
+and green detail. The bright paper also looks yellow. Quality estimates the
+missing blue at different brightness levels and tapers the adjustment around
+faces. The original colours of clipped areas remain uncertain.
+
+The median CIELAB b* value was +37 for the input, +25 for the previous
+Aggressive export and +9 for the revised Aggressive export on a Mac using
+Metal. Positive b* indicates yellow. This comparison tracks the tint of this
+one scan. A neutral median would be a poor goal for intentionally warm scenes.
+
+Run `uv run python -m unittest tests.color.test_blue_loss` to check both
+correction levels, the colour of the paper, facial detail and compatibility.
+The synthetic cases check that the strong treatment skips uniform sepia,
+neutral whites and conflicting colour evidence. `make test-mobile` compares
+the same scan on iPhone and iPad simulators with the Mac.
+
 ## Does reusing a method save work?
 
 A separate 24-frame test simulates a shoot with one exposure change. All 24 files matched byte-for-byte between modes. The shortcut reduced the number of candidate trials by 54%.

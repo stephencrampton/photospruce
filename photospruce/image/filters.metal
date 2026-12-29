@@ -9,6 +9,7 @@ inline int mirror(int x, int n) {
 }
 
 kernel void chroma(device const packed_float3 *rgb [[buffer(0)]],
+                   device const float2 *field [[buffer(2)]],
                    constant packed_float3 *offset [[buffer(4)]],
                    device float4 *base [[buffer(6)]],
                    uint2 p [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
@@ -17,7 +18,10 @@ kernel void chroma(device const packed_float3 *rgb [[buffer(0)]],
     float y = dot(color, float3(.299f,.587f,.114f));
     float3 c = color-y;
     float3 bias = offset[int(clamp(rint(y),0.f,255.f))];
-    c -= bias * (.28f + .72f*saturate(dot(c,bias)/(dot(bias,bias)+1.f)));
+    float magnitude2 = dot(bias,bias);
+    float weight = .28f + .72f*saturate(dot(c,bias)/(magnitude2+1.f));
+    weight *= 1.f - field[i].y*saturate(1.f - 24.f/sqrt(magnitude2+1.f));
+    c -= bias * weight;
     base[i] = float4(c,y);
 }
 

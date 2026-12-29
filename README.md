@@ -101,7 +101,8 @@ Run `make ios` for an unsigned device build. With uv and an iOS simulator
 runtime installed, `make test-mobile` runs the production bridge on simulated
 iPhone and iPad devices using a separate test bundle. It compares both
 correction levels against Mac decisions, review reasons and output pixels.
-The tests use synthetic images and do not access your photo library.
+The tests use synthetic images and one [birthday scan](docs/benchmarks/fixtures/birthday-cast.jpg)
+approved for public testing. They do not access your photo library.
 `make test-album` creates a disposable iPhone simulator, grants the test app
 Photos access there, processes three fixtures and checks that two selected
 copies are saved separately. It deletes only that simulator on exit.
@@ -382,6 +383,12 @@ Without a compatible device, or with `--neural off`, the pipeline uses local
 filtering. Collections do not fetch weights. Input-dependent processing also
 includes chroma smoothing, stain correction, selective vibrance and sharpening
 at two scales. Muted monochrome and sepia images skip colour expansion.
+Quality checks for severe blue loss when shadows have almost no blue and
+even bright areas look yellow. It estimates a separate correction across
+brightness levels and reduces large colour shifts around detected faces.
+Uniform sepia and scenes with neutral whites skip this stronger treatment.
+See the [birthday scan regression test](docs/benchmarks/README.md#birthday-scan).
+
 Where the cast agrees across several brightness bands, the pipeline also uses
 a partial CIELAB correction. On heavily textured prints, repeated horizontal
 and vertical peaks in multiple flat samples can trigger a narrow frequency

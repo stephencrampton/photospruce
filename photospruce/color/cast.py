@@ -1,4 +1,4 @@
-"""Small colour corrections for presets and regional restoration."""
+"""Colour corrections for presets and regional restoration."""
 
 from __future__ import annotations
 
@@ -36,14 +36,62 @@ def correct_cast(pixels: np.ndarray, cast: tuple[float, float]) -> np.ndarray:
     return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
 
 
+def blue_loss_offsets(light: np.ndarray, chroma: np.ndarray) -> np.ndarray | None:
+    """Estimate a strong yellow stain only when blue is nearly absent in the darks."""
+    blue = chroma[..., 2]
+    if light.size < 512 or np.mean((light > 32) & (light + blue < 10)) < 0.25:
+        return None
+    # Require evidence beyond the darks, including bright paper or fabric.
+    # A warm subject against a neutral background is insufficient.
+    bright = light >= 205
+    if bright.mean() < 0.02 or np.mean(blue < -16) < 0.90:
+        return None
+    # Neither neutral whites nor saturated yellow lights confirm a stain.
+    if not -55 <= np.median(blue[bright]) <= -12:
+        return None
+    # Require a spread of red tones in the shadows, unlike uniform sepia.
+    dark = (light >= 40) & (light < 96)
+    if dark.mean() < 0.10 or np.ptp(np.percentile(chroma[dark, 0], [10, 90])) < 16:
+        return None
+
+    # Follow the blue deficit across tones. Estimate red only from dark and
+    # bright samples so skin in the midtones does not set the white point.
+    levels = np.arange(256)
+    centers = []
+    deficits = []
+    for start in range(32, 256, 32):
+        band = (light >= start) & (light < start + 32)
+        if band.mean() >= 0.01:
+            centers.append(np.median(light[band]))
+            # Favour less-yellow samples to retain some of the scene's warmth.
+            deficits.append(np.clip(-np.percentile(blue[band], 65), 0, 90))
+    b = -np.interp(levels, [0, *centers, 255], [0, *deficits, 0])
+    r = np.interp(
+        levels,
+        [0, np.median(light[dark]), np.median(light[bright]), 255],
+        [
+            0,
+            np.clip(np.median(chroma[dark, 0]), 0, 30),
+            np.clip(np.median(chroma[bright, 0]), 0, 20),
+            0,
+        ],
+    )
+    # Keep luminance unchanged. Local colour agreement is checked in finish_tile.
+    g = -(0.299 * r + 0.114 * b) / 0.587
+    return np.column_stack((r, g, b)).astype(np.float32)
+
+
 def channel_offsets(rgb: np.ndarray, y: np.ndarray, d: Diagnostics, plan: Plan) -> np.ndarray:
     """Estimate dark and bright stain separately, protecting monochrome/sepia."""
     if plan.monochrome:
         return np.zeros((256, 3), np.float32)
     a = rgb[::4, ::4].astype(np.float32)
     light = y[::4, ::4]
-    p, q = np.percentile(light, [8, 94])
     c = a - light[:, :, None]
+    loss = blue_loss_offsets(light, c)
+    if loss is not None:
+        return loss * (0.92 * plan.strength)
+    p, q = np.percentile(light, [8, 94])
     dark = np.median(c[light <= p], axis=0)
     bright = np.median(c[light >= q], axis=0)
     # Neutralise only a fraction of offsets. Deep-black channels and warm
