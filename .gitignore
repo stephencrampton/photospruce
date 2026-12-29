@@ -23,6 +23,7 @@ photos/
 
 # App artwork and the approved, metadata-free regression photo.
 !/branding/photospruce.png
+!/ios/Sources/AppIcon.icon/Assets/photospruce.png
 !/docs/benchmarks/fixtures/birthday-cast.jpg
 
 # Private collection state and comparison galleries

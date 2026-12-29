@@ -50,6 +50,7 @@ include = [
     "/macos/build.py",
     "/apple/Shared/*.swift",
     "/ios/Sources/*.swift",
+    "/ios/Sources/AppIcon.icon/**",
     "/apple/engine.txt",
     "/ios/Sources/*.m",
     "/ios/PythonBridge.h",
