@@ -61,7 +61,7 @@ def process(job: Job) -> None:
     if job.upscale:
         from ..image.upscale import upscale
 
-        target = upscale(target)
+        target = upscale(target, original=photo)
     save_photo(job.source.parent / "after.png", target, photo)
 
 

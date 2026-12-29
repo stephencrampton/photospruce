@@ -230,6 +230,9 @@ struct AlbumWorkspace: View {
         return VStack(spacing: 10) {
             Text("\(progress) processed · \(unchanged) unchanged · \(failed) failed")
                 .font(.caption).foregroundStyle(.secondary)
+            if let summary = photo.faceSummary {
+                Text(summary).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
             if !photo.review.isEmpty {
                 Text("Check result · " + photo.review.joined(separator: ", "))
                     .foregroundStyle(.orange).font(.caption)

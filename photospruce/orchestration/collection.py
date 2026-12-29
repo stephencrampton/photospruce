@@ -33,9 +33,8 @@ def recipe(args: Namespace) -> str:
     """Identify settings that must match when a collection is resumed."""
     scale = ":2x" if args.upscale else ""
     if args.mode == "fast":
-        return f"2:{COLLECTION_STRENGTH}{scale}"
-    version = 3 if args.correction == "aggressive" else 2
-    return f"quality-v{version}:{args.correction}:{args.dehaze}:{args.neural}{scale}"
+        return f"2:{COLLECTION_STRENGTH}" + (":2x-v2" if args.upscale else "")
+    return f"quality-v4:{args.correction}:{args.dehaze}:{args.neural}{scale}"
 
 
 def process(
@@ -81,7 +80,15 @@ def process(
     if args.upscale and forced != "original":
         from ..image.upscale import upscale
 
-        target = upscale(target)
+        target = upscale(target, original=image, report=decision)
+        if decision["reasons"] and save_review and not forced:
+            from ..eval.diagnostics import preview
+            from ..image.sheets import sheet
+
+            review = sheet(
+                {"original": preview(image), "2x": preview(target)},
+                {"original": 0, "2x": decision["score"]},
+            )
         report.update(upscale_backend=target.info["upscale_backend"], output_dimensions=target.size)
     report["gpu_calls"] = worker.calls
     report.update(decision)

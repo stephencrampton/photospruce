@@ -14,6 +14,7 @@ from PIL import Image
 
 from ..color.cast import channel_offsets
 from ..faces import regional_mask
+from ..faces.detail import detail_map
 from . import accelerate
 
 if TYPE_CHECKING:
@@ -275,6 +276,10 @@ def restore(
     w, h = image.size
     result = Image.new("RGB", image.size)
     field = regional_map(small, regions, d, plan)
+    if plan.strength == 1 and regions.faces:
+        detail, count = detail_map(small, regions.faces, image.size, d.grain)
+        field[:, :, 0] += detail
+        result.info["face_detail_attempts"] = count
     offset = channel_offsets(small, cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), d, plan)
     curve = tone_curve(d, plan)
     step = 896

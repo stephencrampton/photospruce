@@ -20,6 +20,7 @@ actor MobileEngine {
     struct Decision: Decodable {
         let output: String?
         let upscale_backend: String?
+        let face_compatibility: Double?
         let reasons: [String]
     }
 
@@ -62,6 +63,7 @@ actor MobileEngine {
                                               correction: correction.rawValue, upscale: upscale)
         let decision = try JSONDecoder().decode(Decision.self, from: Data(report.utf8))
         let result = decision.output.map { folder.appendingPathComponent($0) }
-        return Photo(id: url, result: result, unchanged: result == nil, review: decision.reasons, upscaleBackend: decision.upscale_backend)
+        return Photo(id: url, result: result, unchanged: result == nil, review: decision.reasons,
+                     upscaleBackend: decision.upscale_backend, faceCompatibility: decision.face_compatibility)
     }
 }

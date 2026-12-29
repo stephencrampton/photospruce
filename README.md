@@ -48,7 +48,7 @@ You don't need to install Python or the Mac app separately.
    **Trust** if you recognize the account. Confirm, restart if prompted,
    then open **PhotoSpruce** again.
 6. **Try a photo.** Tap **Choose Photo**. Leave **Aggressive** selected for
-   richer colour, crisper edges and deeper contrast, or choose **Conservative**
+   richer colour, crisper edges and [facial detail recovery](#facial-detail-and-compatibility), or choose **Conservative**
    for a gentler edit. Optionally enable **AI 2×**, then tap **Enhance Photo**. Drag the split divider or pinch
    to zoom. Tap **Save a Copy** and allow adding to Photos when asked.
    **Original kept** means the checks found no safe improvement. No duplicate
@@ -217,6 +217,47 @@ people, especially in profiles, group shots or damaged scans. Check important
 details at full resolution before processing a collection. For archival work,
 start with a conventional preset.
 
+## Facial detail and compatibility
+
+Choose **Aggressive** on iPhone, iPad or Mac, or use **Pop** in the viewer or
+CLI. PhotoSpruce automatically looks for small and overexposed faces. It
+increases local contrast around faint edges and uses detail from colour
+channels that still have highlight information. Corrections taper at the face
+boundary. Fully white pixels have no texture to recover. PhotoSpruce does not
+generate replacement eyes, mouths or other features.
+
+```sh
+uv run spruce portrait.jpg --preset pop
+uv run spruce portrait.jpg --preset pop --upscale -o portrait-2x.png
+uv run spruce lab portrait.jpg --correction aggressive
+```
+
+**Conservative** keeps the usual face exposure adjustments and skips this extra
+detail pass. Both correction levels check facial structure. **AI 2×** checks
+the enlarged image against the original again. Standalone model runs and
+Fast mode without AI 2× do not use this new safeguard.
+
+When there is enough evidence, the Apple apps show **Facial structure** on a
+scale of 0 to 1. Higher means that local edges and colour are more consistent
+with the original. The weakest measured region across all detected faces
+determines the score. Use Split view to check eyes, mouth and skin texture.
+
+| Score | What PhotoSpruce does |
+| --- | --- |
+| 0.92 to 1 | Passes the facial structure check. Other quality checks still apply. |
+| 0.85 to below 0.92 | Flags the result for close inspection. |
+| Below 0.85 | Retries the correction at half strength, then keeps the original if it still fails. If AI 2× fails, the entire output is a bicubic enlargement of the original. |
+| No score | No face was detected or there was too little structure to measure. |
+
+This is an appearance heuristic. It cannot verify identity or prove that lost
+details are correct. Detection can miss small, obscured or severely washed-out
+faces. Checks run locally before file encoding. Metrics contain numeric
+summaries, without face crops, coordinates or identity data.
+
+To inspect a collection, use `uv run spruce collection ./photos --action report`
+with the same destination and options as the run. See the [Lab guide](docs/lab.md#checking-facial-detail)
+for the score calculation and JSON fields.
+
 ## AI 2× and acceleration
 
 Enable **AI 2×** before enhancing in either Apple app or the local web viewer.
@@ -307,8 +348,9 @@ uv run spruce collection "./Family Photos" --action status
 
 The collection default is **Quality** with aggressive corrections. The output
 is a sibling named `Family Photos-enhanced-aggressive`. Use `--correction conservative`
-for a gentler edit or to resume jobs made with the old default. Use a fresh
-destination for aggressive jobs created with the previous algorithm.
+for a gentler edit. The face checks change the collection recipe. Use a fresh
+destination with `-o` for Quality or 2× jobs created with an earlier version.
+Existing results remain intact.
 
 ```sh
 uv run spruce collection "./Family Photos" --correction both
@@ -358,7 +400,8 @@ When the edit passes these checks but has a weak score, Aggressive offers it
 for review and Conservative retains the original. Inspect images marked for review. The scores are heuristics
 and have a different scale from Fast mode. Quality leaves numerical confidence
 unset. The per-file `quality` report includes the plan, measurements and
-applied blend. A manual choice bypasses automatic rejection. For example,
+applied blend. A manual choice can override most automatic checks. The facial
+structure safeguard remains active. For example,
 after checking the images from `--action review`, use a listed method to save
 a chosen version as a separate file.
 
@@ -722,7 +765,7 @@ the Python development environment alone. `make clean` deletes the DMG.
 | Load restoration models and run inference | `ai/` |
 | Serve the local viewer and build offline review galleries | `presentation/` |
 | Edit the viewer, review template or logo | `static/` |
-| Detect faces, build masks and find the YuNet model and licence | `faces/` |
+| Detect faces, restore facial detail, score compatibility and build masks | `faces/` |
 | Measure changes, rank candidates and flag edits for review | `eval/` |
 | Process batches, resume collections and run viewer jobs | `orchestration/` |
 | Configure defaults, paths, formats and model names | `config.py`, `constants.py` |

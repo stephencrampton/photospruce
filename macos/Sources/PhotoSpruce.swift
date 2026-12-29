@@ -117,11 +117,14 @@ struct Workspace: View {
                 .fixedSize().disabled(session.busy)
             VStack(alignment: .leading, spacing: 3) {
                 Text(photo.id.lastPathComponent).fontWeight(.semibold).truncationMode(.middle)
+                if let summary = photo.faceSummary {
+                    Text(summary).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 if photo.unchanged {
                     Text("Original kept").foregroundStyle(jade)
                 } else if !photo.review.isEmpty {
                     Text("Check result · " + photo.review.joined(separator: ", ")).foregroundStyle(.orange)
-                } else {
+                } else if photo.faceSummary == nil {
                     Text(photo.id.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary)
                 }
             }.lineLimit(1)

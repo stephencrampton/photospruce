@@ -118,7 +118,7 @@ def enhance(
         )
         render_info = {
             key: candidate.info[key]
-            for key in ("render_backend", "tile_workers")
+            for key in ("render_backend", "tile_workers", "face_detail_attempts")
             if key in candidate.info
         }
         with stage("validation"):
@@ -131,6 +131,7 @@ def enhance(
                 forced,
                 offer_weak=correction == "aggressive",
             )
+        render_info["candidate_face_compatibility"] = result.face_compatibility
         if errors:
             reasons.insert(0, "model unavailable")
         if mix:
@@ -142,6 +143,7 @@ def enhance(
             review = sheet({"original": preview(image), name: preview(candidate)}, scores)
     report: dict[str, object] = dict(
         method=method,
+        face_compatibility=after.face_compatibility if mix else None,
         scores=scores,
         score=scores[method],
         full_gain=scores[method],

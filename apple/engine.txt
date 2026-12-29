@@ -22,3 +22,4 @@ image/accelerate.py
 image/filters.metal
 image/upscale.py
 image/upscale.npz
+faces/detail.py

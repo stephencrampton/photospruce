@@ -19,7 +19,7 @@ def process(source: str, destination: str, correction: str, upscale: bool = Fals
         if upscale:
             from ..image.upscale import upscale as double
 
-            target = double(target, mobile=True)
+            target = double(target, mobile=True, original=photo, report=report)
             report["upscale_backend"] = target.info["upscale_backend"]
         if upscale or report["method"] != "original":
             output = Path(destination)

@@ -8,6 +8,7 @@ private struct Event: Decodable {
     let result: String?
     let unchanged: Bool?
     let review: [String]?
+    let face_compatibility: Double?
     let error: String?
 }
 
@@ -178,6 +179,7 @@ final class Session: ObservableObject {
             photos[i].result = event.result.map { URL(fileURLWithPath: $0) }
             photos[i].unchanged = event.unchanged ?? false
             photos[i].review = event.review ?? []
+            photos[i].faceCompatibility = event.face_compatibility
             completed += 1
             if event.error != nil { failed += 1 }
         } else {

@@ -113,6 +113,20 @@ def measurements(edits: list[dict[str, Any]]) -> str:
         before = sum(a[name] for a, _ in pairs) / len(pairs)
         after = sum(b[name] for _, b in pairs) / len(pairs)
         rows.append([name, round(before, 5), round(after, 5)])
+    if "quality" in edits[0]:
+        for key in ("face_detail", "face_compatibility"):
+            measured = [
+                (a[key], b[key])
+                for a, b in pairs
+                if a.get(key) is not None and b.get(key) is not None
+            ]
+            if measured:
+                rows.append(
+                    [
+                        f"{key} ({len(measured)} photos)",
+                        *[round(sum(v) / len(v), 5) for v in zip(*measured, strict=True)],
+                    ]
+                )
     return table(["Edited photos only", "Mean input", "Mean before encoding"], rows)
 
 

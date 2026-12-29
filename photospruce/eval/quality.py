@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 
 from ..color import balance as color_balance
+from ..faces.detail import FACE_RISK, MIN_COMPATIBILITY, REVIEW_COMPATIBILITY
 from ..image.regional import Denoiser
 from .diagnostics import Diagnostics, Regions, measure, overview, preview
 
@@ -34,6 +35,8 @@ def evidence(a: Diagnostics, b: Diagnostics) -> float:
 
 def unsafe(a: Diagnostics, b: Diagnostics) -> str | None:
     """Return the first defect introduced by a candidate, or None if it passes."""
+    if b.face_compatibility is not None and b.face_compatibility < MIN_COMPATIBILITY:
+        return FACE_RISK
     if b.clip > a.clip + 0.005:
         return "increased clipping"
     if a.detail > 4 and b.detail < a.detail * 0.72 and a.grain < 5:
@@ -51,6 +54,8 @@ def unsafe(a: Diagnostics, b: Diagnostics) -> str | None:
 def review_signals(before: Diagnostics, result: Diagnostics, screen: bool) -> list[str]:
     """Flag residual defects even in an improvement that passed the hard safeguards."""
     reasons = []
+    if result.face_compatibility is not None and result.face_compatibility < REVIEW_COMPATIBILITY:
+        reasons.append("check facial detail")
     if result.grain > before.grain + 0.4:
         reasons.append("residual grain")
     if result.detail > max(8, 1.7 * before.detail):
@@ -73,13 +78,13 @@ def validate_candidate(
     """Retry a risky edit at half strength, then score the version shown for review."""
     reasons = []
     mix = 1.0
-    result = measure(candidate, overview(candidate), regions)
+    result = measure(candidate, overview(candidate), regions, original=image)
     risk = unsafe(before, result)
-    if risk and not forced:
+    if risk and (not forced or risk == FACE_RISK):
         reasons.append(risk)
         mix = 0.5
         candidate = Image.blend(image.convert("RGB"), candidate, mix)
-        result = measure(candidate, overview(candidate), regions)
+        result = measure(candidate, overview(candidate), regions, original=image)
         risk = unsafe(before, result)
     score = evidence(before, result)
     if balance:
@@ -87,7 +92,7 @@ def validate_candidate(
         score = round(score + 0.15 * residual_gain, 3)
         if residual_gain <= 0:
             reasons.append("check colour cast")
-    if not forced and (risk or score <= 0):
+    if risk == FACE_RISK or (not forced and (risk or score <= 0)):
         if risk or not offer_weak:
             mix = 0.0
         reasons.append(risk or "weak regional gain")

@@ -10,6 +10,12 @@ struct Photo: Identifiable {
     var review = [String]()
     var error: String?
     var upscaleBackend: String?
+    var faceCompatibility: Double?
+
+    var faceSummary: String? {
+        guard let score = faceCompatibility else { return nil }
+        return "Facial structure · " + score.formatted(.number.precision(.fractionLength(2))) + " / 1"
+    }
 }
 
 enum Comparison: String, CaseIterable {
@@ -23,7 +29,7 @@ enum Correction: String, CaseIterable {
     var hint: String {
         switch self {
         case .conservative: "Gentle adjustments to tone, colour and detail."
-        case .aggressive: "Richer colour, deeper contrast and crisper detail."
+        case .aggressive: "Richer colour and contrast. Restore detail in small or overexposed faces."
         }
     }
 }

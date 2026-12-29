@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from ..faces.detail import compatibility
+
 Box = tuple[int, int, int, int]
 
 
@@ -83,6 +85,8 @@ class Diagnostics:
     clip: float
     face_light: float | None
     face_span: float | None
+    face_compatibility: float | None = None
+    face_detail: float | None = None
 
     @property
     def grain(self) -> float:
@@ -92,7 +96,9 @@ class Diagnostics:
         return {k: round(float(v), 4) if v is not None else None for k, v in asdict(self).items()}
 
 
-def measure(image: Image.Image, rgb: np.ndarray, regions: Regions) -> Diagnostics:
+def measure(
+    image: Image.Image, rgb: np.ndarray, regions: Regions, *, original: Image.Image | None = None
+) -> Diagnostics:
     """Use the same overview and native crop locations before and after restoration."""
     y = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     low, mid, high = np.percentile(y, [0.5, 50, 99.5])
@@ -122,10 +128,12 @@ def measure(image: Image.Image, rgb: np.ndarray, regions: Regions) -> Diagnostic
         blocks.append(grid_step(plane))
     detail, wide = np.median(edges, axis=0)
     ranges = []
+    face_details = []
     for x, t, w, h in regions.faces:
         patch = y[t + h // 6 : t + h * 5 // 6, x + w // 6 : x + w * 5 // 6]
         face_low, m, r = np.percentile(patch, [10, 50, 90])
         ranges.append((m, r - face_low))
+        face_details.append(edge_strength(patch, 1))
     light, span = np.median(ranges, axis=0) if ranges else (None, None)
     return Diagnostics(
         low,
@@ -142,6 +150,13 @@ def measure(image: Image.Image, rgb: np.ndarray, regions: Regions) -> Diagnostic
         np.mean((rgb <= 1) | (rgb >= 254)),
         light,
         span,
+        compatibility(
+            original if original is not None else image,
+            image,
+            regions.faces,
+            (y.shape[1], y.shape[0]),
+        ),
+        float(np.mean(face_details)) if face_details else None,
     )
 
 

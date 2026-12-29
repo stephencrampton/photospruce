@@ -84,7 +84,7 @@ def run(args: argparse.Namespace) -> None:
             if args.upscale:
                 from ..image.upscale import upscale
 
-                target = upscale(target)
+                target = upscale(target, original=image, report=report)
             relative, _ = save_result(
                 source, single or photo, out, image, target, report["method"], expected
             )
@@ -100,6 +100,7 @@ def run(args: argparse.Namespace) -> None:
                 unchanged=report["method"] == "original" and not args.upscale,
                 upscale_backend=target_backend,
                 review=report["reasons"],
+                face_compatibility=report["face_compatibility"],
             )
 
 

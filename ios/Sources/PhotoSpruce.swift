@@ -140,9 +140,12 @@ private struct Workspace: View {
                 Label("Original kept", systemImage: "checkmark.circle").foregroundStyle(jade)
                 Text("No safe improvement was found.").font(.footnote).foregroundStyle(.secondary)
             } else if let copy = photo.result {
-                if photo.review.isEmpty {
+                if let summary = photo.faceSummary {
+                    Text(summary).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                if photo.review.isEmpty && photo.faceSummary == nil {
                     Text("Drag the divider in Split view or pinch to zoom.").font(.footnote).foregroundStyle(.secondary)
-                } else {
+                } else if !photo.review.isEmpty {
                     Text("Check result · " + photo.review.joined(separator: ", "))
                         .font(.footnote).foregroundStyle(.orange)
                 }

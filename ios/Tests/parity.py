@@ -11,7 +11,7 @@ from PIL import Image
 
 from photospruce.image.photos import load_photo, save_photo
 from photospruce.orchestration.automatic import enhance
-from tests.support import gradient, ramp
+from tests.support import bright_face, gradient, ramp
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "build/sim/Build/Products/Debug-iphonesimulator/PhotoSpruce.app"
@@ -28,6 +28,7 @@ def fixtures(folder):
             ROOT / f"docs/benchmarks/fixtures/{name}-before.png", folder / f"{name}.png"
         )
     ramp().save(folder / "clean.png")
+    bright_face().save(folder / "face.png")
     cast = gradient(offsets=(28, -12, 34))
     cast.save(folder / "cast.png")
     cast.putalpha(155)
@@ -42,13 +43,21 @@ def verify(source, folder):
     original = load_photo(source)
     if (folder / "original").read_bytes() != source.read_bytes():
         raise AssertionError("Source was modified")
-    if source.name == "alpha.png":
+    if source.name in ("alpha.png", "face.png"):
         from photospruce.image.upscale import upscale
 
         print("AI 2× simulator backend", (folder / "backend").read_text())
-        target = upscale(enhance(original, None, "aggressive", "auto", review_sheet=False)[0])
+        native, report, _ = enhance(original, None, "aggressive", "auto", review_sheet=False)
+        target = upscale(native, original=original, report=report)
+        if source.name == "face.png":
+            score = float((folder / "compatibility").read_text())
+            if score < 0.85 or abs(score - report["face_compatibility"]) > 0.002:
+                raise AssertionError("Face check mismatch")
+            print("AI 2× face compatibility", score)
         with Image.open(folder / "2x.png") as result:
-            if result.size != target.size or result.getchannel("A").getextrema() != (155, 155):
+            if result.size != target.size or (
+                source.name == "alpha.png" and result.getchannel("A").getextrema() != (155, 155)
+            ):
                 raise AssertionError("Incorrect AI dimensions or transparency")
             if np.abs(np.asarray(result.convert("RGB"), float) - np.asarray(target)).mean() > 0.1:
                 raise AssertionError("AI 2× pixel mismatch")

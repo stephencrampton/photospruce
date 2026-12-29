@@ -15,10 +15,13 @@ func runSmokeTest() async {
         let cases = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         for item in cases.sorted(by: { $0.path < $1.path }) where item.hasDirectoryPath {
             let source = item.appendingPathComponent("original")
-            if item.lastPathComponent == "alpha" {
+            if ["alpha", "face"].contains(item.lastPathComponent) {
                 let edit = try await MobileEngine.shared.enhance(source, correction: .aggressive, upscale: true)
                 guard let result = edit.result else { throw MobileEngine.Failure.write }
                 try FileManager.default.moveItem(at: result, to: item.appendingPathComponent("2x.png"))
+                if let score = edit.faceCompatibility {
+                    try String(score).write(to: item.appendingPathComponent("compatibility"), atomically: true, encoding: .utf8)
+                }
                 try (edit.upscaleBackend ?? "unknown").write(to: item.appendingPathComponent("backend"), atomically: true, encoding: .utf8)
             }
             for level in Correction.allCases {
@@ -43,7 +46,7 @@ private func testAlbum(_ root: URL) async throws {
         throw AlbumError.access
     }
     let name = "Test " + UUID().uuidString
-    let files = ["dark.png", "faded.png", "noisy.png"].map { root.appendingPathComponent($0) }
+    let files = ["face.png", "faded.png", "noisy.png"].map { root.appendingPathComponent($0) }
     try await AlbumLibrary.save(files, albumName: name)
     guard let original = AlbumLibrary.albums().first(where: { $0.localizedTitle == name }) else {
         throw AlbumError.missing

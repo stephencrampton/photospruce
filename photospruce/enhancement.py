@@ -30,7 +30,7 @@ def write_results(
     if upscale:
         from .image.upscale import upscale as double
 
-        result = double(result)
+        result = double(result, original=original)
     save_photo(output, result, original)
     if comparisons:
         try:

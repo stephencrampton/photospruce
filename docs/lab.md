@@ -24,7 +24,8 @@ under `skipped`.
 - **Evaluation** lives in [eval](../photospruce/eval/) and
   [lab/evaluation.py](../photospruce/lab/evaluation.py). The default checks
   compare the same regions before and after editing. They measure tonal range,
-  clipping, detail, grain, compression artifacts, colour and facial exposure.
+  clipping, detail, grain, compression artifacts, colour, facial exposure and
+  facial structure.
 - **Enhancement** lives in [image](../photospruce/image/) and
   [lab/enhancement.py](../photospruce/lab/enhancement.py). Every comparison
   includes the unchanged original. The regional renderer is the Mac app's
@@ -32,8 +33,59 @@ under `skipped`.
 - **Orchestration** lives in [automatic.py](../photospruce/orchestration/automatic.py)
   and [lab/orchestration.py](../photospruce/lab/orchestration.py). Diagnostics
   determine when to run a method. An unsafe result gets a half-strength retry.
-  Unsafe or nonpositive results cannot win. The highest eligible gain wins,
-  with ties going to the earlier method. Review flags can remain on the winner.
+  Unsafe results cannot win. Aggressive may offer a safe regional result
+  with a weak score for review. Other treatments need positive gain.
+  Review flags can remain on the winner.
+
+## Checking facial detail
+
+Use `uv run spruce lab portrait.png --correction aggressive` and compare
+`trials.original.diagnostics` with `trials.regional.diagnostics`. No clean
+reference image is needed for these two measurements.
+
+- `face_detail` measures edge strength. It averages the 97th percentile of the
+  smoothed luminance gradient magnitude inside the central part of each face
+  on the overview. Higher values can reflect sharper features or noise.
+- `face_compatibility` compares the candidate to the damaged input. A score of
+  1 indicates close agreement in measured structure. A null score indicates
+  insufficient evidence. This is a safety check, so extra sharpness or a high
+  independent metric cannot outweigh a failed check.
+
+[YuNet](../photospruce/faces/detection.py) locates faces on the source
+overview. If it finds none on a small or bright image, a second detection
+pass uses an enlarged preview with highlight contrast stretched on bright
+images. The renderer always works from the original pixels. Aggressive targets
+faces with a shorter native side under 160 pixels or an upper quartile of
+central luminance above 195 out of 255. It suppresses weak texture near the
+noise floor, borrows local contrast from unclipped channels and feathers a
+luminance change bounded to −14 through +11 levels for this extra pass.
+
+The [compatibility check](../photospruce/faces/detail.py) maps each original
+box onto the candidate, including 2× results. It compares corresponding crops
+up to 192 pixels on the long edge. Four overlapping windows per face are
+checked at two Gaussian scales (0.85 and 1.8 pixels). Each window compares
+signed luminance gradients using cosine similarity and limits large changes
+in their root-mean-square magnitude. It also checks for invented edges in
+featureless areas and excessive median colour drift. The minimum score across
+measurable windows and faces controls the decision. The thresholds are
+heuristics, not calibrated probabilities. Review starts below 0.92 and
+rejection below 0.85. A weak score on one face cannot be averaged away by
+a group of good matches.
+
+Collection JSON records the retained native measurements in `quality.before`
+and `quality.after`. The last attempted score is
+`quality.candidate_face_compatibility`, even when a rejected edit leaves the
+original in place. `quality.face_detail_attempts` counts faces receiving a
+nontrivial correction before validation. When AI 2× runs on detected faces,
+`quality.upscale_face_compatibility` describes the attempted enlarged result.
+An `upscale_backend` of `bicubic` signals a fallback to the enlarged original.
+`spruce report` summarizes native scores for measurable edits and skips
+missing values from older runs.
+
+Run `uv run python -m unittest tests.faces.test_detail` for controlled cases
+covering shifted features, strong colour changes, clipped channels, fully
+white areas, multiple faces, and 2× fallback. `make test-mobile` also checks
+a synthetic overexposed face with the bundled detector on both simulators.
 
 ## Choose evidence for the question
 

@@ -7,6 +7,9 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .. import faces
+from ..eval.diagnostics import overview
+from ..faces.detail import MIN_COMPATIBILITY, REVIEW_COMPATIBILITY, compatibility
 from . import accelerate
 
 
@@ -48,8 +51,47 @@ def predict(gray):
     return (x * 16).reshape(result.shape), "cpu"
 
 
-def upscale(image: Image.Image, *, mobile=False) -> Image.Image:
-    """Discard the receptive-field halo. Only the output canvas scales with area."""
+def upscale(
+    image: Image.Image,
+    *,
+    mobile=False,
+    original: Image.Image | None = None,
+    report: dict | None = None,
+) -> Image.Image:
+    """Check 2× facial detail against the actual input, including pre-scale edits."""
+    source = original if original is not None else image
+    if source.size != image.size:
+        raise ValueError("AI 2× needs an aligned original of the same size.")
+    _check_size(image, mobile)
+    small = overview(source)
+    boxes = faces.detect(small)
+    output = _render(image)
+    if not boxes:
+        return output
+    size = small.shape[1], small.shape[0]
+    score = compatibility(source, output, boxes, size)
+    fallback = score is not None and score < MIN_COMPATIBILITY
+    if fallback:
+        # Release the large canvas before making a replacement. Keep the requested
+        # dimensions, but discard unsupported detail even if it came from an earlier edit.
+        del output
+        output = source.convert("RGB").resize(
+            (source.width * 2, source.height * 2), Image.Resampling.BICUBIC
+        )
+        output.info["upscale_backend"] = "bicubic"
+    if report is not None:
+        report["face_compatibility"] = None if fallback else score
+        metrics = report.get("quality", report)
+        metrics["upscale_face_compatibility"] = score
+        if fallback or (score is not None and score < REVIEW_COMPATIBILITY):
+            reason = "face check: enlarged original" if fallback else "check facial detail"
+            if reason not in report.setdefault("reasons", []):
+                report["reasons"].append(reason)
+            report["confidence"] = "low"
+    return output
+
+
+def _check_size(image: Image.Image, mobile: bool) -> None:
     w, h = image.size
     limit = 13_000_000 if mobile else 20_000_000
     if w * h > limit or max(w, h) > 32750:
@@ -61,6 +103,11 @@ def upscale(image: Image.Image, *, mobile=False) -> Image.Image:
 
         if psutil.virtual_memory().available < 512 * 1024**2 + w * h * 48:
             raise ValueError("Insufficient free memory for AI 2×.")
+
+
+def _render(image: Image.Image) -> Image.Image:
+    """Discard the receptive-field halo. Only the output canvas scales with area."""
+    w, h = image.size
     output = Image.new("RGB", (2 * w, 2 * h))
     step = 320
     backends = set()
