@@ -1,0 +1,191 @@
+import SwiftUI
+import PhotosUI
+import Photos
+
+@main
+struct PhotoSpruce: App {
+    var body: some Scene {
+        WindowGroup {
+            Workspace().preferredColorScheme(.dark).tint(jade)
+        }
+    }
+}
+
+private struct Workspace: View {
+    @State private var selection: PhotosPickerItem?
+    @State private var photo: Photo?
+    @State private var comparison = Comparison.split
+    @State private var correction = Correction.conservative
+    @State private var progress: String?
+    @State private var message: String?
+    @State private var saved = false
+    @Environment(\.verticalSizeClass) private var vertical
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                canvasColor.ignoresSafeArea()
+                if let photo {
+                    if vertical == .compact {
+                        HStack(spacing: 0) {
+                            viewer(photo)
+                            ScrollView { controls(photo) }.frame(maxWidth: 280)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            viewer(photo)
+                            controls(photo)
+                        }
+                    }
+                } else {
+                    welcome
+                }
+            }
+            .navigationTitle("PhotoSpruce")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let photo {
+                    ToolbarItem(placement: .topBarLeading) {
+                        PhotosPicker(selection: $selection, matching: .images) {
+                            Label("Open photo", systemImage: "photo.badge.plus")
+                        }
+                    }
+                    if photo.result != nil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Picker("Compare", selection: $comparison) {
+                                ForEach(Comparison.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }.pickerStyle(.menu)
+                        }
+                    }
+                }
+            }
+            .disabled(progress != nil)
+            .overlay {
+                if let progress {
+                    ProgressView(progress).padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                }
+            }
+            .onChange(of: selection) { _, item in
+                if let item { Task { await open(item) } }
+            }
+            .onChange(of: correction) { _, _ in
+                if let url = photo?.result { try? FileManager.default.removeItem(at: url) }
+                if let url = photo?.id { photo = Photo(id: url) }
+                saved = false
+            }
+            .alert("PhotoSpruce", isPresented: Binding(
+                get: { message != nil }, set: { if !$0 { message = nil } }
+            )) { Button("OK") { message = nil } } message: { Text(message ?? "") }
+        }
+    }
+
+    private var welcome: some View {
+        ViewThatFits(in: .vertical) {
+            introduction
+            ScrollView { introduction }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RadialGradient(colors: [Color(red: 0.12, green: 0.22, blue: 0.2), canvasColor],
+                                   center: UnitPoint(x: 0.5, y: 0.35), startRadius: 0, endRadius: 440)
+                        .ignoresSafeArea())
+    }
+
+    private var introduction: some View {
+        VStack(spacing: 20) {
+            Landscape().padding(.vertical, 28)
+            Text("Bring your photos to life")
+                .font(.system(.title, design: .rounded, weight: .semibold))
+            Text("Lift shadows and bring back contrast in faded photos.")
+                .foregroundStyle(.secondary)
+            PhotosPicker(selection: $selection, matching: .images) {
+                Label("Choose Photo", systemImage: "photo")
+            }.buttonStyle(ActionStyle())
+            Label("Edited on this device. Your original stays untouched.", systemImage: "lock")
+                .font(.footnote).foregroundStyle(.secondary)
+        }.multilineTextAlignment(.center).frame(maxWidth: 360).padding(24)
+    }
+
+    private func viewer(_ photo: Photo) -> some View {
+        Viewer(photo: photo, comparison: comparison).id(photo.id)
+            .accessibilityLabel(photo.result == nil ? "Original" : comparison.rawValue)
+    }
+
+    private func controls(_ photo: Photo) -> some View {
+        VStack(spacing: 14) {
+            Picker("Correction", selection: $correction) {
+                ForEach(Correction.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented)
+            if photo.unchanged {
+                Label("Original kept", systemImage: "checkmark.circle").foregroundStyle(jade)
+                Text("No safe improvement in tone was found.").font(.footnote).foregroundStyle(.secondary)
+            } else if let copy = photo.result {
+                Text("Drag the divider in Split view or pinch to zoom.").font(.footnote).foregroundStyle(.secondary)
+                Button { Task { await save(copy) } } label: {
+                    Label(saved ? "Saved to Photos" : "Save a Copy", systemImage: saved ? "checkmark" : "square.and.arrow.down")
+                }.buttonStyle(ActionStyle()).disabled(saved)
+            } else {
+                Text(correction == .conservative ? "Gentle adjustments to light and contrast." : correction.hint)
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button { Task { await enhance(photo) } } label: {
+                    Label("Enhance Photo", systemImage: "wand.and.stars")
+                }.buttonStyle(ActionStyle())
+            }
+        }.multilineTextAlignment(.center).padding(18).frame(maxWidth: 520)
+    }
+
+    @MainActor private func open(_ item: PhotosPickerItem) async {
+        guard progress == nil else { return }
+        progress = "Opening photo…"
+        defer { progress = nil; selection = nil }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                throw MobileEngine.Failure.unreadable
+            }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let url = folder.appendingPathComponent("original")
+            do {
+                try data.write(to: url, options: .atomic)
+                guard await preview(url, limit: 96) != nil else { throw MobileEngine.Failure.unreadable }
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
+            if let previous = photo { try? FileManager.default.removeItem(at: previous.id.deletingLastPathComponent()) }
+            photo = Photo(id: url)
+            saved = false
+            comparison = .split
+        } catch { message = error.localizedDescription }
+    }
+
+    @MainActor private func enhance(_ source: Photo) async {
+        guard progress == nil else { return }
+        progress = "Checking light and contrast…"
+        defer { progress = nil }
+        do {
+            let level = correction
+            let url = try await Task.detached(priority: .userInitiated) {
+                try MobileEngine.enhance(source.id, correction: level)
+            }.value
+            photo = Photo(id: source.id, result: url, unchanged: url == nil)
+            comparison = .split
+        } catch { message = error.localizedDescription }
+    }
+
+    @MainActor private func save(_ url: URL) async {
+        guard progress == nil, !saved else { return }
+        progress = "Saving a copy…"
+        defer { progress = nil }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
+            message = "Allow PhotoSpruce to add photos in Settings to save a copy."
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: nil)
+            }
+            saved = true
+        } catch { message = error.localizedDescription }
+    }
+}

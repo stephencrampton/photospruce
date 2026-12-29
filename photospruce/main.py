@@ -11,6 +11,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .history import main as history
 
         return history(argv[1:], markdown=argv[0] == "report")
+    if argv[:1] == ["lab"]:
+        from .lab.__main__ import main as lab
+
+        return lab(argv[1:])
     if argv[:1] == ["review"]:
         from .presentation.review import main as review
 

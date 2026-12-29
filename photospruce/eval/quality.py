@@ -1,38 +1,11 @@
 """Collection Quality mode. Measure the defects first, then validate the same regions."""
 
-import time
-from dataclasses import asdict
-
-import cv2
 import numpy as np
 from PIL import Image
 
-from .. import faces
 from ..color import balance as color_balance
-from ..image.restoration import Plan, plan_for
-from ..image.sheets import sheet
-from ..methods import Denoiser, render_quality
-from ..metrics import stage
-from .diagnostics import Diagnostics, Regions, measure, native_boxes, overview, screen_periods
-from .features import preview
-
-
-def wants_model(d: Diagnostics) -> bool:
-    """Reserve the neural guide for grain. The local deblock filter handles JPEG edges."""
-    return d.grain >= 2.2
-
-
-def needs_work(d: Diagnostics, plan: Plan) -> bool:
-    if d.white - d.black < 12 and d.grain < 1:
-        return False
-    return (
-        plan.haze > 0.04
-        or d.white < 226
-        or d.grain > 1
-        or d.block > 0.4
-        or d.face_light is not None
-        or (d.softness > 0.35 and d.detail > 2)
-    )
+from ..image.regional import Denoiser
+from .diagnostics import Diagnostics, Regions, measure, overview, preview
 
 
 def evidence(a: Diagnostics, b: Diagnostics) -> float:
@@ -75,6 +48,18 @@ def unsafe(a: Diagnostics, b: Diagnostics) -> str | None:
     return None
 
 
+def review_signals(before: Diagnostics, result: Diagnostics, screen: bool) -> list[str]:
+    """Flag residual defects even in an improvement that passed the hard safeguards."""
+    reasons = []
+    if result.grain > before.grain + 0.4:
+        reasons.append("residual grain")
+    if result.detail > max(8, 1.7 * before.detail):
+        reasons.append("strong local contrast")
+    if screen or result.grain > 4:
+        reasons.append("check texture")
+    return reasons
+
+
 def validate_candidate(
     image: Image.Image,
     candidate: Image.Image,
@@ -113,84 +98,7 @@ def enhance(
     dehaze: str,
     forced: str | None = None,
 ) -> tuple[Image.Image, dict[str, object], Image.Image | None]:
-    """Run Quality correction and return the accepted image, report and optional review sheet."""
-    start = time.perf_counter()
-    name = "quality-" + correction
-    if forced and forced not in ("original", name):
-        raise ValueError("Use the same Quality correction as the reviewed run")
-    with stage("features"):
-        small = overview(image)
-        y = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
-        flat, texture = native_boxes(y, image.size)
-        original_preview = preview(image)
-    with stage("faces"):
-        regions = Regions(flat, texture, faces.detect(small))
-    with stage("diagnostics"):
-        before = measure(image, small, regions)
-        plan = plan_for(before, correction, dehaze)
-        # Persistent colour across multiple tonal bands can survive RGB offsets.
-        balance = color_balance.estimate(original_preview)
-        screen = (
-            screen_periods(image, flat)
-            if before.medium > 4.5 and before.medium > 0.85 * before.fine
-            else None
-        )
-    preview_s = time.perf_counter() - start
-    errors = {}
-    reasons = []
-    guide_size = None
-    scores = {"original": 0.0}
-    method = "original"
-    target = image
-    after = before
-    mix = 0.0
-    trial = forced == name or (not forced and (balance is not None or needs_work(before, plan)))
-    review = None
-    if trial:
-        use_model = worker is not None and min(image.size) >= 64 and wants_model(before)
-        candidate, guide_size, errors = render_quality(
-            image, small, regions, before, plan, screen, balance, worker if use_model else None
-        )
-        with stage("validation"):
-            candidate, result, mix, scores[name], reasons = validate_candidate(
-                image, candidate, before, regions, balance, forced
-            )
-        if errors:
-            reasons.insert(0, "model unavailable")
-        if mix:
-            method, target, after = name, candidate, result
-            if result.grain > before.grain + 0.4:
-                reasons.append("residual grain")
-            if result.detail > max(8, 1.7 * before.detail):
-                reasons.append("strong local contrast")
-            if screen or result.grain > 4:
-                reasons.append("check texture")
-        if reasons and not forced:
-            review = sheet({"original": original_preview, name: preview(candidate)}, scores)
-    report: dict[str, object] = dict(
-        method=method,
-        scores=scores,
-        score=scores[method],
-        full_gain=scores[method],
-        proposed=name if trial else "original",
-        errors=errors,
-        reasons=list(dict.fromkeys(reasons)),
-        confidence="manual" if forced else "low" if reasons else "unrated",
-        confidence_score=None,
-        margin=None,
-        preview_s=round(preview_s, 4),
-        quality=dict(
-            correction=correction,
-            dehaze=dehaze,
-            faces=len(regions.faces),
-            model="scunet" if guide_size is not None else None,
-            model_size=guide_size,
-            plan=asdict(plan),
-            screen_frequencies=screen,
-            balance_shifts=balance.shifts.astype(float).round(2).tolist() if balance else None,
-            mix=mix,
-            before=before.report(),
-            after=after.report(),
-        ),
-    )
-    return target, report, review
+    """Compatibility entry point for the original Quality API."""
+    from ..orchestration.automatic import enhance as automatic
+
+    return automatic(image, worker, correction, dehaze, forced)

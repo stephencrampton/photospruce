@@ -19,7 +19,7 @@ def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(
         prog="python -m photospruce" if Path(sys.argv[0]).name == "__main__.py" else None,
         description="Enhance photos locally with PhotoSpruce.",
-        epilog="Run 'spruce web' to start the local viewer or 'spruce collection --help' for folders.",
+        epilog="Run 'spruce web' to start the local viewer or 'spruce collection --help' for folders. Use 'spruce lab --help' to compare treatments.",
     )
     cli.add_argument("image", type=Path, help="JPEG, PNG, HEIC, HEIF or batch directory")
     choice = cli.add_mutually_exclusive_group()

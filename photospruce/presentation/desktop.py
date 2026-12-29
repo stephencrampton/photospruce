@@ -65,33 +65,26 @@ def run(args: argparse.Namespace) -> None:
     if args.output_parent is None:
         return
 
-    from ..ai.worker import Worker
-    from ..orchestration.collection import process, recipe
-    from ..orchestration.resources import detect
+    import psutil
 
-    hardware = detect(background=False, probe_gpu=False)
-    worker = Worker()
+    from ..constants import MIB
+    from ..orchestration.automatic import enhance
+    from ..orchestration.output import decode, save_result
+
     out, single = output(args, args.source.is_dir())
     for index, photo in enumerate(photos):
         source = root / photo
-        report = {}
         try:
             if linked(source) or source.resolve(strict=True) != source:
                 raise ValueError("The source path changed. Open the folder again.")
-            fingerprint = signature(source) + ":" + recipe(args)
-            relative, _ = process(
-                source,
-                single or photo,
-                out,
-                hardware,
-                None,
-                None,
-                fingerprint,
-                report,
-                worker,
-                args,
-                save_review=False,
+            expected = signature(source)
+            memory = psutil.virtual_memory()
+            image = decode(source, out, memory.available // MIB, memory.total // MIB)
+            target, report, _ = enhance(image, None, args.correction, "auto", review_sheet=False)
+            relative, _ = save_result(
+                source, single or photo, out, image, target, report["method"], expected
             )
+            del image, target
         except Exception as exc:
             # One unreadable file should not stop the rest of a folder.
             emit(index=index, error=str(exc) or type(exc).__name__)
@@ -112,7 +105,7 @@ def main() -> int:
     parser.add_argument(
         "--correction", choices=("conservative", "aggressive"), default="conservative"
     )
-    parser.set_defaults(mode="quality", neural="off", dehaze="auto")
+    parser.set_defaults(mode="quality")
     try:
         run(parser.parse_args())
     except KeyboardInterrupt:

@@ -2,14 +2,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct Photo: Identifiable {
-    let id: URL
-    var result: URL?
-    var unchanged = false
-    var review = [String]()
-    var error: String?
-}
-
 private struct Event: Decodable {
     let photos: [String]?
     let index: Int?
@@ -17,22 +9,6 @@ private struct Event: Decodable {
     let unchanged: Bool?
     let review: [String]?
     let error: String?
-}
-
-enum Comparison: String, CaseIterable {
-    case original = "Original", split = "Split", sideBySide = "Side by Side", enhanced = "Enhanced"
-}
-
-enum Correction: String, CaseIterable {
-    case conservative, aggressive
-
-    var title: String { rawValue.capitalized }
-    var hint: String {
-        switch self {
-        case .conservative: "Gentle adjustments to tone, colour and detail."
-        case .aggressive: "Stronger adjustments for faded or low-contrast photos."
-        }
-    }
 }
 
 /// One window owns one Python process at a time. All photo edits happen in Python.

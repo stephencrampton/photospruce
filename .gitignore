@@ -40,3 +40,8 @@ metrics.csv
 
 # Personal gallery selections and comments
 PhotoSpruce-picks*.json
+
+# Local Xcode workspace state
+xcuserdata/
+*.xcuserstate
+DerivedData/

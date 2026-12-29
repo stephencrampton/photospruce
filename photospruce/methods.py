@@ -5,21 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-import cv2
-import numpy as np
 from PIL import Image, ImageFilter
 
 from .ai.inference import restore, seedvr2
 from .config import COLLECTION_STRENGTH, DEFAULT_MODEL, DEFAULT_STRENGTH, DEFAULT_TIMEOUT
 from .constants import DEFAULT_SEEDVR, MODEL_LABELS
 from .faces import face_mask
-from .image import restoration
 from .image.faithful import PRESETS, faithful
-from .metrics import stage
 
 if TYPE_CHECKING:
     from .color.balance import Balance
-    from .eval.diagnostics import Diagnostics, Regions
 
 Denoiser = Callable[[Image.Image], Image.Image]
 
@@ -134,40 +129,3 @@ def render_samples(
         y += part.height
     enhanced = render_fast(strip, method, worker, levels, balance)
     return [enhanced.crop(box) for box in boxes]
-
-
-def predict_guide(image: Image.Image, worker: Denoiser) -> np.ndarray:
-    """Denoise a bounded RGB proxy for the Quality pipeline."""
-    # Work at the scale of the grain. The original pixels stay available to
-    # the native-resolution edge and colour passes.
-    proxy = image.convert("RGB")
-    proxy.thumbnail((1280, 1280), Image.Resampling.LANCZOS, reducing_gap=2)
-    result = worker(proxy)
-    if result.size != proxy.size or result.mode != "RGB":
-        raise RuntimeError("Unexpected model result")
-    return np.asarray(result)
-
-
-def render_quality(
-    image: Image.Image,
-    small: np.ndarray,
-    regions: Regions,
-    before: Diagnostics,
-    plan: restoration.Plan,
-    screen: tuple[float, float] | None,
-    balance: Balance | None,
-    worker: Denoiser | None,
-) -> tuple[Image.Image, list[int] | None, dict[str, str]]:
-    """Render a regional edit, falling back to filters if the optional guide fails."""
-    guide = None
-    errors = {}
-    if worker is not None:
-        with stage("scunet"):
-            try:
-                guide = predict_guide(image, worker)
-            except (RuntimeError, OSError, cv2.error) as exc:
-                errors["scunet"] = str(exc)
-    with stage("render"):
-        candidate = restoration.restore(image, small, regions, before, plan, guide, screen, balance)
-    guide_size = list(guide.shape[1::-1]) if guide is not None else None
-    return candidate, guide_size, errors

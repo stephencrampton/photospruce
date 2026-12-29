@@ -11,6 +11,51 @@ and visual comparison. Python scans folders, enhances photos, checks quality
 and saves copies. Our goal is to run that same Python engine on **macOS,
 Windows and Linux**. Windows and Linux runs still need validation.
 
+**PhotoSpruce** is the app for [Mac](#build-install-and-run-the-mac-app),
+[iPhone and iPad](#install-on-iphone-or-ipad). **[PhotoSpruce Lab](docs/lab.md)**
+is the open-source Python workspace for trying new treatments and testing
+whether they improve a photo.
+
+## Install on iPhone or iPad
+
+You need a Mac with the full [Xcode app](https://developer.apple.com/xcode/),
+an Apple Account, and an iPhone or iPad running iOS or iPadOS 17 or later.
+The app runs on your device. You can skip Python and the Mac installer.
+
+1. **Open the project.** Download or clone this repository on your Mac.
+   Keep the folders together and double-click `ios/PhotoSpruce.xcodeproj`.
+   Let Xcode install iOS support if prompted.
+2. **Sign in.** In **Xcode → Settings → Accounts** (or **Apple Accounts**),
+   add your Apple Account. Click the blue **PhotoSpruce** project in the
+   sidebar, then the **PhotoSpruce** target. Under **Signing & Capabilities**,
+   leave automatic signing on and choose your **Team**. A free **Personal Team**
+   works. If Xcode says the bundle identifier is taken, change it to a unique
+   name such as `com.yourname.photospruce`.
+3. **Connect the device.** Plug it into your Mac, unlock it and tap **Trust**
+   if asked. Choose your device next to the **PhotoSpruce** scheme in the
+   Xcode toolbar. If prompted, turn on **Settings → Privacy & Security →
+   [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/)**
+   on the device, restart and confirm.
+4. **Run.** Click **▶** in Xcode or press **⌘R**. Xcode installs and opens
+   PhotoSpruce. After installation you can open it from the Home Screen.
+   With a [free Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account),
+   reconnect and run again after seven days to renew signing.
+5. **Try a photo.** Tap **Choose Photo**, select **Conservative** or
+   **Aggressive**, then **Enhance Photo**. Drag the split divider or pinch
+   to zoom. Tap **Save a Copy** and allow adding to Photos when asked.
+   **Original kept** means the checks found no safe improvement. No duplicate
+   is saved.
+
+The mobile version processes one still photo at a time, up to 26 megapixels.
+It shares the Mac comparison viewer and implements Lab's global tone curve
+and a subset of its checks in Swift. It saves a new sRGB JPEG (PNG for
+transparency) without the original metadata or Live Photo motion. Use the Mac
+app for folders, regional correction, face-aware adjustments and denoising.
+
+To check compilation on a Mac without installing, run `make ios`.
+`make test-mobile` checks the Swift engine against Lab tone values and the
+dark and faded fixtures. The unsigned build needs signing before device use.
+
 ## Build, install and run the Mac app
 
 **Already have PhotoSpruce.dmg?** Double-click it and skip to step 2.
@@ -55,6 +100,16 @@ the bundled YuNet face detector and local filters. The optional neural restorati
 models are available through Python. The DMG build is ad-hoc signed for local use.
 Before distributing the app publicly, follow Apple's [Developer ID signing and notarization
 workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+## PhotoSpruce Lab
+
+Compare the unchanged original, automatic correction and optional alternatives.
+[The contributor guide](docs/lab.md) covers custom methods, evaluation metrics,
+the synthetic benchmark and optional PyIQA models.
+
+```sh
+uv run spruce lab docs/benchmarks/fixtures/faded-before.png --preset restore
+```
 
 ## Run PhotoSpruce with Python
 
@@ -563,6 +618,10 @@ the Python development environment alone. `make clean` deletes the DMG.
 
 | Task | Start here |
 | --- | --- |
+| Add a Lab method, evaluator or comparison | `photospruce/lab/`, [Lab guide](docs/lab.md) |
+| Change shared viewer controls and zoom | `apple/Shared/` |
+| Run or change the iPhone and iPad app | `ios/PhotoSpruce.xcodeproj`, `ios/Sources/` |
+| Change automatic decisions shared by Mac and Lab | `photospruce/orchestration/automatic.py`, `photospruce/eval/quality.py` |
 | Build the Mac app or change its interface | `macos/build.py`, `macos/Sources/` |
 | Connect the Mac app to the Python engine | `presentation/desktop.py` |
 | Route commands and parse photo or collection options | `main.py`, `cli.py` |

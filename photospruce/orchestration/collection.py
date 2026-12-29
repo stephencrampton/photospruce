@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -20,14 +19,13 @@ from filelock import FileLock, Timeout
 from .. import metrics
 from ..ai.worker import Worker
 from ..config import COLLECTION_STRENGTH
-from ..constants import INPUTS, MIB, OUTPUTS
-from ..eval.quality import enhance
+from ..constants import INPUTS, MIB
 from ..eval.selection import select
 from ..eval.shoots import Group
-from ..image.photos import load_photo, save_photo
-from ..metrics import stage
 from . import queue
-from .files import STATE, destination, linked, publish, roots, scan, signature
+from .automatic import enhance
+from .files import STATE, linked, roots, scan, signature
+from .output import decode, save_result
 from .resources import Resources, detect
 
 
@@ -55,17 +53,13 @@ def process(
     """Check resources, evaluate an edit and publish it only if the source is unchanged."""
     available = psutil.virtual_memory().available // MIB
     report["available_mb"] = available
-    reserve = max(512, hardware.total_mb // 10)
-    limit = min(80_000_000, max(0, (available - reserve) * MIB // 48))
-    if limit < 1:
+    try:
+        image = decode(source, out, available, hardware.total_mb)
+    except MemoryError:
         worker.close()
-        raise MemoryError("Insufficient free memory. Resume when memory is available.")
-    with stage("decode"):
-        image = load_photo(source, None, max_pixels=limit)
-    report.update(dimensions=image.size, format=INPUTS[source.suffix.lower()])
+        raise
     pixels = image.width * image.height
-    if shutil.disk_usage(out).free < max(source.stat().st_size, pixels * 5) + 64 * MIB:
-        raise OSError("Insufficient disk space")
+    report.update(dimensions=image.size, format=INPUTS[source.suffix.lower()])
     allow = args.neural != "off" and hardware.permits_scunet(available, pixels)
     if forced == "scunet" and not allow:
         raise ValueError("SCUNet needs cached weights and sufficient GPU and RAM headroom")
@@ -84,7 +78,8 @@ def process(
         )
     report["gpu_calls"] = worker.calls
     report.update(decision)
-    if signature(source) + ":" + recipe(args) != fingerprint or linked(source):
+    expected = signature(source)
+    if expected + ":" + recipe(args) != fingerprint or linked(source):
         raise ValueError("Input changed during processing")
     if review and save_review:
         # Review sheets are private job artifacts, never scanned as new inputs.
@@ -93,21 +88,7 @@ def process(
             report["review"] = str(Path(f.name).relative_to(out))
     if forced:
         relative = relative.with_name(f"{relative.stem}.chosen-{forced}{relative.suffix}")
-    if decision["method"] != "original" and relative.suffix.lower() not in OUTPUTS:
-        relative = Path(str(relative) + ".jpg")
-    path = destination(out, relative)
-
-    def write(staged: Path) -> None:
-        if decision["method"] == "original":
-            shutil.copyfile(source, staged)
-        else:
-            save_photo(staged, target, image)
-        if signature(source) + ":" + recipe(args) != fingerprint:
-            raise ValueError("Input changed before publication")
-
-    with stage("publish"):
-        publish(path, write)
-    return str(relative), signature(path)
+    return save_result(source, relative, out, image, target, decision["method"], expected)
 
 
 def already_processed(row: sqlite3.Row | None, fingerprint: str, out: Path) -> bool:

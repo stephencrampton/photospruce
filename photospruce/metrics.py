@@ -12,7 +12,6 @@ import time
 from argparse import Namespace
 from collections.abc import Generator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -22,34 +21,11 @@ import psutil
 
 from . import db, logging
 from .constants import MIB
+from .timing import StageSamples, _active
+from .timing import stage as stage
 
 if TYPE_CHECKING:
     from .orchestration.resources import Resources
-
-StageSamples = dict[str, list[float | None]]
-_active: ContextVar[StageSamples | None] = ContextVar("stage_samples", default=None)
-
-
-def rss() -> float | None:
-    try:
-        return psutil.Process().memory_info().rss / MIB
-    except (psutil.Error, OSError):
-        return None
-
-
-@contextmanager
-def stage(name: str) -> Generator[None, None, None]:
-    """Time a named step inside measure(). Outside a measured run this is a no-op."""
-    samples = _active.get()
-    if samples is None:
-        yield
-        return
-    start = time.perf_counter()
-    cpu = time.process_time()
-    try:
-        yield
-    finally:
-        samples[name] = [time.perf_counter() - start, time.process_time() - cpu, rss()]
 
 
 @contextmanager

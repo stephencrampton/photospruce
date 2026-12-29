@@ -2,11 +2,13 @@
 
 UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
 
-.PHONY: help install test check format clean api mac
+.PHONY: help install test check format clean api mac ios test-mobile
 
 help:
 	@echo "Available commands:"
 	@echo "  make mac       Build dist/PhotoSpruce.dmg on Apple Silicon"
+	@echo "  make ios       Compile the unsigned iPhone and iPad app in Xcode"
+	@echo "  make test-mobile  Smoke-test mobile processing on a Mac"
 	@echo "  make install   Install uv and project dependencies"
 	@echo "  make test      Run unit tests"
 	@echo "  make check     Run tests, lint and formatting checks"
@@ -26,6 +28,14 @@ help:
 
 mac:
 	UV_BIN="$(UV)" "$(UV)" run --no-project --managed-python --python 3.12 python macos/build.py
+
+ios:
+	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+
+test-mobile:
+	mkdir -p build
+	xcrun swiftc -O -parse-as-library apple/Shared/Design.swift ios/Sources/MobileEngine.swift ios/Tests/Smoke.swift -o build/mobile-smoke
+	build/mobile-smoke
 
 install:
 	@if ! test -x "$(UV)"; then \

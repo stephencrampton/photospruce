@@ -60,6 +60,8 @@ def runtime(target: Path, work: Path) -> None:
         "fastapi",
         "--prune",
         "uvicorn",
+        "--prune",
+        "filelock",
         "--no-header",
         "--no-annotate",
         "--quiet",
@@ -89,12 +91,47 @@ def runtime(target: Path, work: Path) -> None:
     for path in (site / "cv2/data").glob("*.xml"):
         if path.name != "haarcascade_frontalface_default.xml":
             path.unlink()
-    # Only package application code and the detector with its license.
-    for pattern in ("**/*.py", "faces/yunet.onnx", "faces/yunet-LICENSE.txt"):
-        for path in (ROOT / "photospruce").glob(pattern):
-            dest = site / path.relative_to(ROOT)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
+    bundle_engine(site)
+
+
+# Explicit runtime boundary. New experiments, history, servers and CLI commands
+# must not silently become part of the distributed application.
+ENGINE_FILES = (
+    "constants.py",
+    "timing.py",
+    "color/__init__.py",
+    "color/balance.py",
+    "color/cast.py",
+    "eval/__init__.py",
+    "eval/diagnostics.py",
+    "eval/quality.py",
+    "faces/__init__.py",
+    "faces/detection.py",
+    "faces/masks.py",
+    "faces/yunet.onnx",
+    "faces/yunet-LICENSE.txt",
+    "image/__init__.py",
+    "image/photos.py",
+    "image/regional.py",
+    "image/restoration.py",
+    "orchestration/__init__.py",
+    "orchestration/automatic.py",
+    "orchestration/files.py",
+    "orchestration/output.py",
+    "presentation/__init__.py",
+    "presentation/desktop.py",
+)
+
+
+def bundle_engine(site: Path) -> None:
+    package = site / "photospruce"
+    package.mkdir()
+    # The source package initializer imports the CLI.
+    (package / "__init__.py").touch()
+    for file in ENGINE_FILES:
+        dest = package / file
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "photospruce" / file, dest)
 
 
 def icon(resources: Path, work: Path) -> None:
@@ -175,6 +212,7 @@ def build(work: Path) -> None:
         "arm64-apple-macosx14.0",
         "-o",
         contents / "MacOS/PhotoSpruce",
+        *sorted((ROOT / "apple/Shared").glob("*.swift")),
         *sorted((ROOT / "macos/Sources").glob("*.swift")),
     )
     runtime(resources / "runtime", work)

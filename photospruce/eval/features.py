@@ -7,14 +7,7 @@ import numpy as np
 from PIL import Image
 
 from ..image.faithful import analyze
-
-
-def preview(image: Image.Image) -> Image.Image:
-    """Build the 384-pixel RGB preview used for colour estimation and review."""
-    if max(image.size) <= 384:
-        return image.convert("RGB")
-    size = [max(1, round(n * 384 / max(image.size))) for n in image.size]
-    return image.resize(size, Image.Resampling.LANCZOS, reducing_gap=2).convert("RGB")
+from .diagnostics import preview as preview
 
 
 def samples(image: Image.Image) -> list[Image.Image]:

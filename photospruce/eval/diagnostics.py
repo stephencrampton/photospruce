@@ -168,3 +168,11 @@ def screen_periods(image: Image.Image, boxes: list[Box]) -> tuple[float, float] 
             return None
         rates.append((peak + start) / w)
     return tuple(rates)
+
+
+def preview(image: Image.Image) -> Image.Image:
+    """Build the 384-pixel RGB preview used for colour estimation and review."""
+    if max(image.size) <= 384:
+        return image.convert("RGB")
+    size = [max(1, round(n * 384 / max(image.size))) for n in image.size]
+    return image.resize(size, Image.Resampling.LANCZOS, reducing_gap=2).convert("RGB")
