@@ -36,6 +36,10 @@ def run_model(
     if model not in MODEL_LABELS:
         raise ValueError(f"Unknown restoration model: {model}")
     if model == "scunet":
+        from .scunet import installed
+
+        if not installed():
+            raise RuntimeError("Install SCUNet support with uv sync --locked --extra scunet")
         command = [sys.executable, "-m", "photospruce.ai.scunet", str(source), str(output)]
         if low_ram:
             command.append("--low-ram")

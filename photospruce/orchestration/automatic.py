@@ -171,3 +171,16 @@ def enhance(
         ),
     )
     return target, report, review
+
+
+def app_edit(
+    image: Image.Image, correction: str, *, upscale: bool = False, mobile: bool = False
+) -> tuple[Image.Image, dict[str, object]]:
+    """Apply the offline settings shared by both Apple apps and spruce auto."""
+    target, report, _ = enhance(image, None, correction, "auto", review_sheet=False)
+    if upscale:
+        from ..image.upscale import upscale as double
+
+        target = double(target, mobile=mobile, original=image, report=report)
+        report["upscale_backend"] = target.info["upscale_backend"]
+    return target, report

@@ -24,6 +24,7 @@ enum Comparison: String, CaseIterable {
 
 enum Correction: String, CaseIterable {
     case conservative, aggressive
+    static let initial = Correction.aggressive
 
     var title: String { rawValue.capitalized }
     var hint: String {

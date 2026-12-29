@@ -54,10 +54,18 @@ class InferenceTests(unittest.TestCase):
         with patch("photospruce.ai.inference.gpu_lock"):
             self.assertEqual(seedvr2(Image.new("RGB", (16, 16))).getpixel((0, 0)), (255, 0, 0))
 
+    def test_optional_scunet_install_hint(self):
+        with patch("photospruce.ai.scunet.installed", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "--extra scunet"):
+                run_model(
+                    self.source, self.root / "out.png", model="scunet", low_ram=False, timeout=1
+                )
+
+    @patch("photospruce.ai.scunet.installed", return_value=True)
     @patch("photospruce.ai.inference.gpu_lock")
     @patch("photospruce.config.shutil.which", return_value="/mock/mlxgen")
     @patch("photospruce.ai.inference.subprocess.run")
-    def test_model_commands(self, run, _which, _lock):
+    def test_model_commands(self, run, _which, _lock, _installed):
         for key in MODEL_LABELS:
             run_model(self.source, self.root / "sheet.png", model=key, low_ram=True, timeout=23)
             cmd = run.call_args.args[0]

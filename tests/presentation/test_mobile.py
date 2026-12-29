@@ -32,7 +32,7 @@ class MobileTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.source.read_bytes(), data)
 
-    @patch("photospruce.presentation.mobile.enhance")
+    @patch("photospruce.presentation.mobile.app_edit")
     def test_low_space_stops_before_processing(self, enhance):
         ramp().save(self.source, format="PNG")
         with patch("photospruce.presentation.mobile.shutil.disk_usage") as usage:
@@ -42,7 +42,7 @@ class MobileTests(unittest.TestCase):
         enhance.assert_not_called()
         self.assertFalse(self.output.exists())
 
-    @patch("photospruce.presentation.mobile.enhance")
+    @patch("photospruce.presentation.mobile.app_edit")
     def test_large_upscale_rejected_before_processing(self, enhance):
         Image.new("1", (4000, 3500)).save(self.source, format="PNG")
         with self.assertRaisesRegex(ValueError, "13 MP"):

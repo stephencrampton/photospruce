@@ -1,5 +1,6 @@
 """Run the real Swift -> CPython pipeline in iOS Simulator and compare Mac outputs."""
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -10,8 +11,8 @@ import numpy as np
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
 
-from photospruce.image.photos import load_photo, save_photo
-from photospruce.orchestration.automatic import enhance
+from photospruce.image.photos import load_photo
+from photospruce.presentation.desktop import add_arguments, events
 from tests.support import bright_face, gradient, ramp
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,19 +75,36 @@ def verify_metadata(image):
         or gps.get(2) != (50, 12, 30)
         or gps.get(4) != (2, 10, 5)
     ):
-        raise AssertionError((image.filename, exif, camera, gps))
+        raise AssertionError((getattr(image, "filename", "Mac export"), exif, camera, gps))
+
+
+def mac_export(source, folder, *options):
+    """Run the Mac app bridge, including its decoder, settings and file publisher."""
+    parser = argparse.ArgumentParser()
+    add_arguments(parser)
+    args = parser.parse_args([str(source), "--output-parent", str(folder), *options])
+    _, event = events(args)
+    if "error" in event:
+        raise AssertionError(event)
+    return event, load_photo(Path(event["result"]))
+
+
+def pixel_difference(actual, target, name):
+    if actual.size != target.size:
+        raise AssertionError((actual.size, target.size))
+    if name == "alpha.png":
+        for image in (actual, target):
+            if image.getchannel("A").getextrema() != (155, 155):
+                raise AssertionError("Lost alpha")
+    return np.abs(np.asarray(actual.convert("RGB"), dtype=int) - np.asarray(target.convert("RGB")))
 
 
 def verify(source, folder):
-    original = load_photo(source)
     if (folder / "original").read_bytes() != source.read_bytes():
         raise AssertionError("Source was modified")
     if source.name in ("alpha.png", "face.png"):
-        from photospruce.image.upscale import upscale
-
         print("AI 2× simulator backend", (folder / "backend").read_text())
-        native, report, _ = enhance(original, None, "aggressive", "auto", review_sheet=False)
-        target = upscale(native, original=original, report=report)
+        report, target = mac_export(source, folder, "--upscale")
         if source.name == "face.png":
             score = float((folder / "compatibility").read_text())
             if score < 0.85 or abs(score - report["face_compatibility"]) > 0.002:
@@ -95,17 +113,15 @@ def verify(source, folder):
         with Image.open(folder / "2x.png") as result:
             if source.name == "face.png":
                 verify_metadata(result)
-            if result.size != target.size or (
-                source.name == "alpha.png" and result.getchannel("A").getextrema() != (155, 155)
-            ):
-                raise AssertionError("Incorrect AI dimensions or transparency")
-            if np.abs(np.asarray(result.convert("RGB"), float) - np.asarray(target)).mean() > 0.1:
+                verify_metadata(target)
+            delta = pixel_difference(result, target, source.name)
+            if delta.mean() > 0.1:
                 raise AssertionError("AI 2× pixel mismatch")
     for level in ("conservative", "aggressive"):
         result = json.loads((folder / f"{level}.json").read_text())
-        target, report, _ = enhance(original, None, level, "auto", review_sheet=False)
-        unchanged = report["method"] == "original"
-        if result["review"] != report["reasons"] or unchanged != (
+        report, target = mac_export(source, folder, "--correction", level)
+        unchanged = report["unchanged"]
+        if result["review"] != report["review"] or unchanged != (
             result["decision"] == ["original"]
         ):
             raise AssertionError((source.name, level, result, report))
@@ -113,22 +129,18 @@ def verify(source, folder):
         if unchanged:
             if output.exists():
                 raise AssertionError("Unchanged image was saved")
+            if Path(report["result"]).read_bytes() != source.read_bytes():
+                raise AssertionError("Mac changed a retained original")
             print(source.name, level, "original kept")
             continue
         with Image.open(output) as actual:
             if source.name in ("face.png", "rotated.jpg", "scan.heic"):
                 verify_metadata(actual)
+                verify_metadata(target)
             if source.suffix in (".jpg", ".heic"):
                 if actual.format != "JPEG":
                     raise AssertionError("Expected a JPEG export")
-                saved = folder / f"{level}.jpg"
-                save_photo(saved, target, original)
-                target = load_photo(saved)
-            if actual.size != target.size:
-                raise AssertionError((actual.size, target.size))
-            if source.name == "alpha.png" and actual.getchannel("A").getextrema() != (155, 155):
-                raise AssertionError("Lost alpha")
-            delta = np.abs(np.asarray(actual.convert("RGB"), dtype=int) - np.asarray(target))
+            delta = pixel_difference(actual, target, source.name)
             print(source.name, level, f"max {delta.max()}, mean {delta.mean():.5f}")
             # Apple's HEIF decoder can differ from libheif. Do not let a codec
             # tolerance conceal different decisions or wrong dimensions.

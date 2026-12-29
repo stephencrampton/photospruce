@@ -20,6 +20,7 @@ class ResourceTests(unittest.TestCase):
 
         with (
             patch("sys.platform", "darwin"),
+            patch("photospruce.orchestration.resources.installed", return_value=True),
             patch("photospruce.orchestration.resources.checkpoint_path") as checkpoint,
             patch("photospruce.image.upscale.predict", return_value=(None, "metal")),
             patch("photospruce.orchestration.resources.subprocess.check_output") as probe,

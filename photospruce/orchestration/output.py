@@ -32,6 +32,8 @@ def save_result(
     target: Image.Image,
     method: str,
     expected: str,
+    *,
+    exif: Image.Exif | None = None,
 ) -> tuple[str, str]:
     if signature(source) != expected or linked(source):
         raise ValueError("Input changed during processing")
@@ -44,7 +46,7 @@ def save_result(
         if unchanged:
             shutil.copyfile(source, staged)
         else:
-            save_photo(staged, target, image)
+            save_photo(staged, target, image, exif=exif)
         if signature(source) != expected or linked(source):
             raise ValueError("Input changed before publication")
 

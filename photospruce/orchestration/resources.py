@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import cv2
 import psutil
 
-from ..ai.scunet import checkpoint_path
+from ..ai.scunet import checkpoint_path, installed
 from ..constants import MIB
 
 
@@ -51,6 +51,7 @@ def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
         return Resources(
             cores, threads, psutil.virtual_memory().total // MIB, "cpu", None, None, False
         )
+    cached = installed() and checkpoint_path().is_file()
     # Probe the bundled renderer directly. Only start torch on a Mac when
     # a photo actually requires the optional SCUNet guide.
     if sys.platform == "darwin":
@@ -67,9 +68,9 @@ def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
                 backend,
                 "Apple Metal",
                 None,
-                checkpoint_path().is_file(),
+                cached,
             )
-        if not checkpoint_path().is_file():
+        if not cached:
             return Resources(
                 cores, threads, psutil.virtual_memory().total // MIB, "cpu", None, None, False
             )
@@ -91,5 +92,5 @@ def detect(background: bool = True, *, probe_gpu: bool = True) -> Resources:
         device,
         name,
         free,
-        checkpoint_path().is_file(),
+        cached,
     )

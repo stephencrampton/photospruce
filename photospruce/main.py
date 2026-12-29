@@ -7,6 +7,10 @@ from collections.abc import Sequence
 def main(argv: Sequence[str] | None = None) -> int:
     """Run a command with arguments excluding the program name and return its exit code."""
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["auto"]:
+        from .presentation.auto import auto
+
+        return auto(argv[1:])
     if argv and argv[0] in ("metrics", "report"):
         from .history import main as history
 

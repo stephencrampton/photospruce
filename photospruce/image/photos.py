@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image, ImageOps
+from PIL.ExifTags import IFD, Base
 
 from ..constants import INPUTS, OUTPUTS
 
@@ -45,6 +46,64 @@ def load_photo(
         if preview:
             original.thumbnail((preview, preview), Image.Resampling.LANCZOS)
         return ImageOps.exif_transpose(original)
+
+
+CAPTURE_FIELDS = (
+    Base.DateTimeOriginal,
+    Base.DateTimeDigitized,
+    Base.OffsetTime,
+    Base.OffsetTimeOriginal,
+    Base.OffsetTimeDigitized,
+    Base.SubsecTime,
+    Base.SubsecTimeOriginal,
+    Base.SubsecTimeDigitized,
+    Base.ExposureTime,
+    Base.FNumber,
+    Base.ExposureProgram,
+    Base.ISOSpeedRatings,
+    Base.SensitivityType,
+    Base.ISOSpeed,
+    Base.ShutterSpeedValue,
+    Base.ApertureValue,
+    Base.BrightnessValue,
+    Base.ExposureBiasValue,
+    Base.MaxApertureValue,
+    Base.MeteringMode,
+    Base.LightSource,
+    Base.Flash,
+    Base.FocalLength,
+    Base.ExposureMode,
+    Base.WhiteBalance,
+    Base.DigitalZoomRatio,
+    Base.FocalLengthIn35mmFilm,
+    Base.SceneCaptureType,
+    Base.LensSpecification,
+    Base.LensMake,
+    Base.LensModel,
+)
+
+
+def capture_metadata(photo: Image.Image, result: Image.Image) -> Image.Exif:
+    """Carry capture details, excluding stale thumbnails, maker notes and owner identifiers."""
+    source = photo.getexif()
+    output = Image.Exif()
+    for key in (Base.Make, Base.Model, Base.DateTime, Base.Copyright):
+        if key in source:
+            output[key] = source[key]
+    details = source.get_ifd(IFD.Exif)
+    # Some encoders put capture tags in the primary directory.
+    capture = {
+        key: details.get(key, source.get(key))
+        for key in CAPTURE_FIELDS
+        if key in details or key in source
+    }
+    if gps := source.get_ifd(IFD.GPSInfo):
+        output[IFD.GPSInfo] = gps
+    if capture or output:
+        capture[Base.ExifImageWidth], capture[Base.ExifImageHeight] = result.size
+        output[IFD.Exif] = capture
+        output[Base.Orientation] = 1
+    return output
 
 
 def save_photo(

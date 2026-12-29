@@ -8,6 +8,7 @@ private struct Event: Decodable {
     let result: String?
     let unchanged: Bool?
     let review: [String]?
+    let upscale_backend: String?
     let face_compatibility: Double?
     let error: String?
 }
@@ -24,7 +25,7 @@ final class Session: ObservableObject {
     @Published private(set) var failed = 0
     @Published var selected = 0
     @Published var comparison = Comparison.split
-    @Published var correction = Correction.aggressive
+    @Published var correction = Correction.initial
     @Published var upscale = false
     @Published private(set) var includeSubfolders = true
     @Published private(set) var resultCorrection: Correction?
@@ -179,6 +180,7 @@ final class Session: ObservableObject {
             photos[i].result = event.result.map { URL(fileURLWithPath: $0) }
             photos[i].unchanged = event.unchanged ?? false
             photos[i].review = event.review ?? []
+            photos[i].upscaleBackend = event.upscale_backend
             photos[i].faceCompatibility = event.face_compatibility
             completed += 1
             if event.error != nil { failed += 1 }

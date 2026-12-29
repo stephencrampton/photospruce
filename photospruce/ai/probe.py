@@ -8,7 +8,10 @@ from .scunet import accelerator
 
 def probe() -> tuple[str, str | None, int | None]:
     """Return the device type, display name and available dedicated memory in MiB."""
-    import torch
+    try:
+        import torch
+    except ImportError:
+        return "cpu", None, None
 
     device = accelerator()
     if device == "cuda":

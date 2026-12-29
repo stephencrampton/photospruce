@@ -1,39 +1,50 @@
 .DEFAULT_GOAL := help
 
-UV := $(or $(shell command -v uv 2>/dev/null),$(wildcard $(HOME)/.local/bin/uv),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
+UV ?= $(or $(shell command -v uv 2>/dev/null),$(wildcard /opt/homebrew/bin/uv),$(HOME)/.local/bin/uv)
+export INPUT
 
 BUILD_NUMBER ?= $(shell awk '/^CURRENT_PROJECT_VERSION / {print $$3}' ios/PhotoSpruce.xcconfig)
 ARCHIVE = build/PhotoSpruce-$(BUILD_NUMBER).xcarchive
 
-.PHONY: help install test check format clean mac ios ios-archive test-mobile test-album build-simulator
+.PHONY: help bootstrap install demo auto test check format clean mac ios ios-run ios-archive test-mobile test-album build-simulator
 
 help:
-	@echo "Available commands:"
-	@echo "  make mac       Build dist/PhotoSpruce.dmg on Apple Silicon"
-	@echo "  make ios       Compile the unsigned iPhone and iPad app in Xcode"
-	@echo "  make ios-archive BUILD_NUMBER=$(BUILD_NUMBER)  Sign and verify a local iOS archive"
-	@echo "  make test-mobile  Compare iPhone and iPad simulator results with Mac"
-	@echo "  make test-album   Test album imports and saves in a disposable simulator"
-	@echo "  make install   Install uv and project dependencies"
-	@echo "  make test      Run unit tests"
-	@echo "  make check     Run tests, lint and formatting checks"
-	@echo "  make format    Format and lint code with Ruff"
-	@echo "  make clean     Remove temporary files and caches"
-	@echo "  make help      Show this help message"
-	@echo ""
-	@echo "Usage:"
-	@echo "  uv run spruce collection ./photos --dry-run"
-	@echo "  uv run spruce collection ./photos --background"
-	@echo "  uv run spruce image.jpg"
-	@echo "  uv run spruce image.jpg --strength 0.75"
-	@echo "  uv run spruce image.jpg --model seedvr2"
-	@echo "  uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram"
+	@echo "  make demo                  Set up Python and enhance the birthday photo"
+	@echo "  make auto INPUT='My Photos'  Enhance one file or a folder, including subfolders"
+	@echo "  make install               Set up uv, Python and locked dependencies"
+	@echo "  make mac                   Build and verify dist/PhotoSpruce.dmg"
+	@echo "  make ios                   Build for iPhone and iPad without signing"
+	@echo "  make ios-run               Build, sign, install and launch on a USB device"
+	@echo "  make ios-archive           Sign and verify a local archive (BUILD_NUMBER=N)"
+	@echo "  make test-mobile           Compare iPhone and iPad simulator exports with Mac"
+	@echo "  make test-album            Test album saves in a disposable simulator"
+	@echo "  make test / check / format Run tests, run all checks or apply Ruff fixes"
+	@echo "  make clean                 Delete build outputs, archives and caches"
 
-mac:
+bootstrap:
+	@if ! test -x "$(UV)"; then \
+		if command -v brew >/dev/null 2>&1; then \
+			brew install uv; \
+		else \
+			installer=$$(curl -fsSL https://astral.sh/uv/install.sh) && sh -c "$$installer"; \
+		fi; \
+	fi
+
+demo: install
+	"$(UV)" run --locked spruce auto docs/benchmarks/fixtures/birthday-cast.jpg
+
+auto: install
+	@test -n "$$INPUT" || { echo "Usage: make auto INPUT='photo or folder'"; exit 2; }
+	"$(UV)" run --locked spruce auto -- "$$INPUT"
+
+mac: bootstrap
 	UV_BIN="$(UV)" "$(UV)" run --no-project --managed-python --python 3.12 python macos/build.py
 
 ios:
-	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios-unsigned CODE_SIGNING_ALLOWED=NO build
+
+ios-run:
+	/usr/bin/python3 ios/run.py
 
 ios-archive:
 	xcodebuild -project ios/PhotoSpruce.xcodeproj -scheme PhotoSpruce -configuration Release \
@@ -48,25 +59,14 @@ build-simulator:
 		PRODUCT_BUNDLE_IDENTIFIER=com.stephencrampton.PhotoSpruce.parity \
 		-derivedDataPath build/sim build
 
-test-mobile: build-simulator
+test-mobile: install build-simulator
 	"$(UV)" run --locked python -m ios.Tests.parity
 
-test-album: build-simulator
+test-album: install build-simulator
 	"$(UV)" run --locked python -m ios.Tests.album
 
-install:
-	@if ! test -x "$(UV)"; then \
-		if command -v brew >/dev/null 2>&1; then \
-			brew install uv; \
-		else \
-			curl -LsSf https://astral.sh/uv/install.sh | sh; \
-		fi; \
-	fi
-	@UV_BIN="$(UV)"; \
-	if ! test -x "$$UV_BIN"; then \
-		UV_BIN=/opt/homebrew/bin/uv; \
-	fi; \
-	"$$UV_BIN" sync --locked --reinstall-package opencv-python
+install: bootstrap
+	@"$(UV)" sync --locked --inexact
 	@# iCloud can mark .pth files hidden. Python then skips editable installs.
 	@if test "$$(uname)" = Darwin && test -n "$(findstring com~apple~CloudDocs,$(CURDIR))"; then \
 		site="$$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
@@ -76,14 +76,14 @@ install:
 	fi
 	@.venv/bin/spruce --help >/dev/null
 
-test:
+test: install
 	"$(UV)" run --locked python -m unittest discover -s tests -v
 
 check: test
 	"$(UV)" run --locked ruff check .
 	"$(UV)" run --locked ruff format --check .
 
-format:
+format: bootstrap
 	"$(UV)" run ruff check --fix .
 	"$(UV)" run ruff format .
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +18,11 @@ if TYPE_CHECKING:
 FILENAME = "scunet_color_real_psnr.pth"
 URL = f"https://github.com/cszn/KAIR/releases/download/v1.0/{FILENAME}"
 DIGEST = "fa78899ba2caec9d235a900e91d96c689da71c42029230c2028b00f09f809c2e"
+
+
+def installed() -> bool:
+    """Check for the optional model without importing PyTorch in the parent process."""
+    return find_spec("torch") is not None and find_spec("spandrel") is not None
 
 
 def checkpoint_path() -> Path:

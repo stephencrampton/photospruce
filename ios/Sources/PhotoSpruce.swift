@@ -18,7 +18,7 @@ private struct Workspace: View {
     @State private var selection: PhotosPickerItem?
     @State private var photo: Photo?
     @State private var comparison = Comparison.split
-    @State private var correction = Correction.aggressive
+    @State private var correction = Correction.initial
     @State private var upscale = false
     @State private var showingAlbums = false
     @State private var showingPrivacy = false

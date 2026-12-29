@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 from ..constants import INPUTS, OUTPUTS
@@ -52,23 +53,24 @@ def output(args: argparse.Namespace, folder: bool) -> tuple[Path, Path | None]:
             return parent, name
 
 
-def run(args: argparse.Namespace) -> None:
+def events(args: argparse.Namespace) -> Iterator[dict]:
     """List inputs quickly. Only import the image engine once enhancement starts."""
     root, photos = selection(args.source, recursive=args.recursive)
     if not photos:
         if not args.recursive and args.output_parent is None:
             # Keep the folder open so the user can turn subfolders back on.
-            emit(photos=[])
+            yield dict(photos=[])
             return
         raise ValueError("No supported photos found in this folder.")
-    emit(photos=[str(root / photo) for photo in photos])
+    yield dict(photos=[str(root / photo) for photo in photos])
     if args.output_parent is None:
         return
 
     import psutil
 
     from ..constants import MIB
-    from ..orchestration.automatic import enhance
+    from ..image.photos import capture_metadata
+    from ..orchestration.automatic import app_edit
     from ..orchestration.output import decode, save_result
 
     out, single = output(args, args.source.is_dir())
@@ -80,42 +82,53 @@ def run(args: argparse.Namespace) -> None:
             expected = signature(source)
             memory = psutil.virtual_memory()
             image = decode(source, out, memory.available // MIB, memory.total // MIB)
-            target, report, _ = enhance(image, None, args.correction, "auto", review_sheet=False)
-            if args.upscale:
-                from ..image.upscale import upscale
-
-                target = upscale(target, original=image, report=report)
+            target, report = app_edit(image, args.correction, upscale=args.upscale)
+            unchanged = report["method"] == "original" and not args.upscale
             relative, _ = save_result(
-                source, single or photo, out, image, target, report["method"], expected
+                source,
+                single or photo,
+                out,
+                image,
+                target,
+                report["method"],
+                expected,
+                exif=None if unchanged else capture_metadata(image, target),
             )
-            target_backend = target.info.get("upscale_backend")
             del image, target
         except Exception as exc:
             # One unreadable file should not stop the rest of a folder.
-            emit(index=index, error=str(exc) or type(exc).__name__)
+            yield dict(index=index, error=str(exc) or type(exc).__name__)
         else:
-            emit(
+            yield dict(
                 index=index,
                 result=str(out / relative),
-                unchanged=report["method"] == "original" and not args.upscale,
-                upscale_backend=target_backend,
+                unchanged=unchanged,
+                upscale_backend=report.get("upscale_backend"),
                 review=report["reasons"],
                 face_compatibility=report["face_compatibility"],
             )
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path)
-    parser.add_argument("--output-parent", type=Path)
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("source", type=Path, help="Photo or folder (includes subfolders)")
+    parser.add_argument("--output-parent", type=Path, help="Existing folder for new copies")
     parser.add_argument("--no-subfolders", dest="recursive", action="store_false")
     parser.add_argument(
-        "--correction", choices=("conservative", "aggressive"), default="aggressive"
+        "--correction",
+        choices=("conservative", "aggressive"),
+        default="aggressive",
+        help="Default: %(default)s",
     )
-    parser.add_argument("--upscale", action="store_true")
+    parser.add_argument("--upscale", action="store_true", help="Double width and height")
     parser.set_defaults(mode="quality")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_arguments(parser)
     try:
-        run(parser.parse_args())
+        for event in events(parser.parse_args()):
+            emit(**event)
     except KeyboardInterrupt:
         return 130
     except Exception as exc:

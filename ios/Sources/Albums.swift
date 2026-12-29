@@ -102,7 +102,7 @@ enum AlbumLibrary {
 struct AlbumWorkspace: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var vertical
-    @State private var correction = Correction.aggressive
+    @State private var correction = Correction.initial
     @State private var upscale = false
     @State private var albums = [PHAssetCollection]()
     @State private var picked = [PhotosPickerItem]()
