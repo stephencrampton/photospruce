@@ -36,15 +36,22 @@ The app runs on your device. You can skip Python and the Mac installer.
    Xcode toolbar. If prompted, turn on **Settings → Privacy & Security →
    [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/)**
    on the device, restart and confirm.
-4. **Run.** Click **▶** in Xcode or press **⌘R**. Xcode installs and opens
-   PhotoSpruce. After installation you can open it from the Home Screen.
-   With a [free Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account),
-   reconnect and run again after seven days to renew signing.
-5. **Try a photo.** Tap **Choose Photo**, select **Conservative** or
+4. **Run.** Click **▶** in Xcode or press **⌘R** to install PhotoSpruce.
+   You can then open it from the Home Screen.
+5. **If you see “Untrusted Developer,”** dismiss the alert and keep your
+   iPhone or iPad connected to the internet. On the device, open
+   **Settings → General → VPN & Device Management**. Under **Developer App**,
+   tap **Apple Development** for the account you used in Xcode. Only tap
+   **Trust** if you recognize the account. Confirm, restart if prompted,
+   then open **PhotoSpruce** again.
+6. **Try a photo.** Tap **Choose Photo**, select **Conservative** or
    **Aggressive**, then **Enhance Photo**. Drag the split divider or pinch
    to zoom. Tap **Save a Copy** and allow adding to Photos when asked.
    **Original kept** means the checks found no safe improvement. No duplicate
    is saved.
+
+With a [free Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account),
+reconnect and run again after seven days to renew signing.
 
 The mobile version processes one still photo at a time, up to 26 megapixels.
 It shares the Mac comparison viewer and implements Lab's global tone curve
