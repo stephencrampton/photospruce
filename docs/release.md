@@ -14,7 +14,7 @@ number for each upload.
 ```sh
 make check
 make test-mobile test-album
-make ios-archive BUILD_NUMBER=3
+make ios-archive BUILD_NUMBER=4
 ```
 
 The archive target signs locally with the team selected in Xcode. It checks
@@ -27,8 +27,11 @@ The pinned OpenCV wheel needs its build-only search path replaced with a
 framework identity. Recheck this packaging step and the privacy reasons in
 `ios/embed.py` when updating dependencies. Generate the archive's privacy
 report in Xcode. The app uses local file metadata, elapsed time and available
-storage for processing and saving images. Check export compliance for the
-actual bundled code before answering Apple's encryption questions.
+storage for processing and saving images. The mobile build excludes OpenSSL
+and disables encrypted ZIP support in the bundled Python standard library.
+NumPy reads the unencrypted AI weights locally. Reassess
+`ITSAppUsesNonExemptEncryption` when changing the packaged dependencies or
+adding features that use encryption.
 
 ## External beta
 
@@ -39,19 +42,18 @@ in the app independently of the tester agreement.
 1. Use the PhotoSpruce iOS record in [App Store Connect](https://appstoreconnect.apple.com/apps).
    Its primary language is English (United States). Xcode uses
    `com.stephencrampton.PhotoSpruce.mobile` for both the bundle ID and SKU.
-2. Open `build/PhotoSpruce-3.xcarchive` in Xcode Organizer. Validate it, then
+2. Open `build/PhotoSpruce-4.xcarchive` in Xcode Organizer. Validate it, then
    choose **Distribute App → App Store Connect** using automatic signing.
    **TestFlight Internal Only** excludes external friends.
 3. Once processed, check the build number and resolve any warnings. Enter
    the beta feedback address, private review contact details and the text
    below. No sign-in is required. Confirm the privacy policy in the app
    matches the release build. Test on a real device before inviting friends.
-4. Create an internal testing group, then an external group named **Friends**.
-   Add the build and submit it for TestFlight Beta App Review. Once approved,
-   [create a public link](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)
-   and check it on a second device. Anyone with the link may join. Set a
-   tester limit and disable it when the group is full. This leaves the public
-   App Store listing unpublished.
+4. Use the existing **Friends** external group. Add the processed build and
+   submit it for TestFlight Beta App Review. Once approved, check the
+   [public link](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)
+   on a second device. Anyone with the link may join up to the tester limit.
+   This leaves the public App Store listing unpublished.
 
 ## Beta description
 

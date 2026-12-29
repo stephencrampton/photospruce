@@ -156,6 +156,23 @@ def extensions(app: Path, base: Path, template: dict) -> None:
         write_privacy(folder)
 
 
+def omit_encrypted_zip_support(lib: Path) -> None:
+    """Keep NumPy's unencrypted model loader without shipping the password reader."""
+    module = lib / "zipfile/__init__.py"
+    source = module.read_text(encoding="utf-8")
+    # Bound this edit to the pinned CPython layout. Only the staged copy changes.
+    start = source.index("# ZIP encryption uses")
+    end = source.index("class LZMACompressor:", start)
+    if "def _ZipDecrypter(pwd):" not in source[start:end]:
+        raise ValueError("Review the updated Python zipfile module before packaging")
+    stub = (
+        "# PhotoSpruce modification: encrypted ZIP entries are unsupported.\n"
+        "def _ZipDecrypter(pwd):\n"
+        "    raise NotImplementedError('Encrypted ZIP files are not supported')\n\n\n"
+    )
+    module.write_text(source[:start] + stub + source[end:], encoding="utf-8")
+
+
 def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
     deps = json.loads((IOS / "dependencies.json").read_text())
     wheels = deps[f"{arch}_{platform}"]
@@ -182,6 +199,7 @@ def runtime(work: Path, cache: Path, platform: str, arch: str) -> None:
     )
     shutil.copytree(xc / "lib" / VERSION, lib, ignore=skip)
     shutil.copytree(target / ("lib-" + arch) / VERSION, lib, dirs_exist_ok=True)
+    omit_encrypted_zip_support(lib)
     site = lib / "site-packages"
     for spec in wheels.values():
         with zipfile.ZipFile(fetch(cache, spec)) as wheel:

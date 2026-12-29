@@ -25,6 +25,17 @@ def verify(archive: Path) -> None:
         if file.suffix in (".so", ".a", ".dylib"):
             raise ValueError(f"Unexpected standalone library: {file}")
     lib = app / "python/lib/python3.13"
+    if info.get("ITSAppUsesNonExemptEncryption") is not False:
+        raise ValueError("Check the export compliance declaration")
+    if (app / "Frameworks/_ssl.framework").exists() or (
+        app / "Frameworks/_hashlib.framework"
+    ).exists():
+        raise ValueError("Review export compliance for OpenSSL")
+    if (
+        "def _ZipDecrypter(pwd):\n    raise NotImplementedError"
+        not in (lib / "zipfile/__init__.py").read_text()
+    ):
+        raise ValueError("Unexpected ZIP password support in the mobile package")
     for license_file in (
         "LICENSE.txt",
         "site-packages/photospruce/LICENSE",
