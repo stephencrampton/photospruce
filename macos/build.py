@@ -149,7 +149,8 @@ def smoke_test(resources: Path, work: Path) -> None:
     sample = work / "Sample Photos"
     sample.mkdir()
     shutil.copyfile(ROOT / "docs/benchmarks/fixtures/faded-before.png", sample / "Test.png")
-    shutil.copyfile(ROOT / "docs/benchmarks/fixtures/birthday-cast.jpg", sample / "Birthday.jpg")
+    portrait = ROOT / "docs/benchmarks/fixtures/ParkBench.jpeg"
+    shutil.copyfile(portrait, sample / portrait.name)
     events = subprocess.check_output(
         [
             resources / "runtime" / PYTHON,
@@ -177,9 +178,9 @@ def smoke_test(resources: Path, work: Path) -> None:
             or result["unchanged"]
         ):
             raise RuntimeError(f"Bundled photo enhancement failed: {result}")
-        if Path(listing["photos"][result["index"]]).name == "Birthday.jpg":
+        if Path(listing["photos"][result["index"]]).name == portrait.name:
             if (result.get("face_compatibility") or 0) < 0.92:
-                raise RuntimeError(f"Failed birthday scan face check: {result}")
+                raise RuntimeError(f"Failed park bench face check: {result}")
 
 
 def build(work: Path) -> None:

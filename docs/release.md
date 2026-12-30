@@ -57,15 +57,17 @@ in the app independently of the tester agreement.
 
 ## Beta description
 
-Give faded scans and everyday photos a second look. PhotoSpruce adjusts
-light, colour and detail on your iPhone or iPad. Compare the result with the
-original, then save the copies you want. No account or photo upload required.
+PhotoSpruce adjusts light, colour and detail on your iPhone or iPad.
+Try the park bench photo from the PhotoSpruce README or choose one of your
+own. Drag the divider to see how the edit changes faces and softens grain.
+Save only the copies you want. No account or photo upload required.
 
 ## What to test
 
-Try one faded photo, then a small album. Compare Conservative and Aggressive,
-zoom in on faces and try AI 2× on a smaller picture. Save a copy and check
-its camera, date and location in Photos. Copies can include GPS coordinates.
+On the park bench photo, compare Conservative and Aggressive. Zoom in on
+the glasses, the raised hand and the dark suits. Does the stronger contrast
+hide any detail? Try AI 2× and a small album. Save a copy of one of your own
+photos and check its camera, date and location in Photos. Copies can include GPS coordinates.
 Use TestFlight feedback to tell us your device, which settings you used and
 what looked wrong. Please leave private photos out of feedback screenshots.
 

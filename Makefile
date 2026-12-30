@@ -9,7 +9,7 @@ ARCHIVE = build/PhotoSpruce-$(BUILD_NUMBER).xcarchive
 .PHONY: help bootstrap install demo auto test check format clean mac ios ios-run ios-archive test-mobile test-album build-simulator
 
 help:
-	@echo "  make demo                  Set up Python and enhance the birthday photo"
+	@echo "  make demo                  Set up Python and enhance the park bench photo"
 	@echo "  make auto INPUT='My Photos'  Enhance one file or a folder, including subfolders"
 	@echo "  make install               Set up uv, Python and locked dependencies"
 	@echo "  make mac                   Build and verify dist/PhotoSpruce.dmg"
@@ -31,7 +31,7 @@ bootstrap:
 	fi
 
 demo: install
-	"$(UV)" run --locked spruce auto docs/benchmarks/fixtures/birthday-cast.jpg
+	"$(UV)" run --locked spruce auto docs/benchmarks/fixtures/ParkBench.jpeg
 
 auto: install
 	@test -n "$$INPUT" || { echo "Usage: make auto INPUT='photo or folder'"; exit 2; }

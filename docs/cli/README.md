@@ -13,10 +13,10 @@ reopen your terminal before using it directly. On Windows, use
 The first `uv run` prepares Python 3.12 and the locked dependencies automatically.
 
 ```sh
-uv run spruce auto docs/benchmarks/fixtures/birthday-cast.jpg
+uv run spruce auto docs/benchmarks/fixtures/ParkBench.jpeg
 uv run spruce auto "Family Photos"
 uv run spruce auto "Family Photos" --no-subfolders --correction conservative
-uv run spruce auto scan.jpg --upscale --output-parent "Finished Photos"
+uv run spruce auto docs/benchmarks/fixtures/ParkBench.jpeg --upscale --output-parent "Finished Photos"
 uv run spruce auto --help
 ```
 
@@ -33,6 +33,11 @@ uv run spruce auto --help
 - **Errors** identify the file. Other photos continue. A nonzero exit code
   signals a failure. For pause, resume and review, use [collections](#automatic-collections).
 
+For the [park bench photo](../benchmarks/fixtures/ParkBench.jpeg), the default
+edit flags strong local contrast. To see a gentler edit, repeat the first
+command with `--correction conservative` and compare the shadows in the suits.
+[See measurements for both settings](../benchmarks/README.md#park-bench).
+
 The following sections describe separate commands. Use `spruce auto` for app
 behaviour, `spruce FILE` to choose an individual treatment and `spruce collection`
 for large jobs with saved progress.
@@ -40,12 +45,12 @@ for large jobs with saved progress.
 ## Choose a treatment
 
 ```sh
-uv run spruce image.jpg --preset natural --preview 1280 --compare
-uv run spruce image.jpg --preset restore --output restored.png
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset natural --preview 1280 --compare
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset restore --output restored.png
 uv run spruce --help
 ```
 
-The first command writes `image_preview.jpg` and `image_preview_comparison.jpg`.
+The first command writes `ParkBench_preview.jpeg` and `ParkBench_preview_comparison.jpg`.
 The second saves a full-resolution PNG. Choose fresh output names for another run.
 Without an explicit treatment, this command uses Pop at full strength, or SeedVR2
 at 35% when MLX-Gen is available.
@@ -81,9 +86,9 @@ boundary. Fully white pixels have no texture to recover. PhotoSpruce does not
 generate replacement eyes, mouths or other features.
 
 ```sh
-uv run spruce portrait.jpg --preset pop
-uv run spruce portrait.jpg --preset pop --upscale -o portrait-2x.png
-uv run spruce lab portrait.jpg --correction aggressive
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset pop -o ParkBench-pop.jpeg
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset pop --upscale -o ParkBench-2x.png
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction aggressive
 ```
 
 **Conservative** keeps the usual face exposure adjustments and skips this extra
@@ -118,7 +123,7 @@ Enable **AI 2×** before enhancing in either Apple app.
 For individual files, batches and resumable collections use `--upscale`.
 
 ```sh
-uv run spruce scan.jpg --preset pop --upscale
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset pop --upscale -o ParkBench-large.jpeg
 uv run spruce ./photos --batch --upscale --output-dir ./larger
 uv run spruce collection "./Family Photos" --upscale
 ```
@@ -241,7 +246,7 @@ Quality checks for severe blue loss when shadows have almost no blue and
 even bright areas look yellow. It estimates a separate correction across
 brightness levels and reduces large colour shifts around detected faces.
 Uniform sepia and scenes with neutral whites skip this stronger treatment.
-See the [birthday scan regression test](../benchmarks/README.md#birthday-scan).
+See the [blue loss regression tests](../../tests/color/test_blue_loss.py).
 
 Bright candles or reflections can occur in a mostly dark photo. Quality now
 lifts the shadows in these scenes when the darker tones show enough variation
@@ -359,7 +364,7 @@ explicit single-photo and batch requests and for choices from older reviews. Wit
 Metal or CUDA GPU, noisy photos can also use a reusable isolated SCUNet worker.
 The collection command downloads no weights and excludes generative SeedVR2.
 To populate the SCUNet cache intentionally, run a single photo with
-`uv run --extra scunet spruce image.jpg --model scunet --preview 640` first.
+`uv run --extra scunet spruce docs/benchmarks/fixtures/ParkBench.jpeg --model scunet --preview 640 -o ParkBench-scunet.jpeg` first.
 
 The original scores zero. Positive gain rewards correction of exposure,
 contrast, noise and colour deficits, penalising clipping, detail loss and
@@ -489,7 +494,7 @@ For SCUNet or PyTorch acceleration, install the optional packages first.
 
 ```sh
 uv sync --locked --extra scunet
-uv run spruce image.jpg --model scunet --preview 640
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --model scunet --preview 640 -o ParkBench-scunet.jpeg
 ```
 
 The first explicit SCUNet run downloads the weights. Collections only use
@@ -514,7 +519,7 @@ conventional presets use NumPy, Pillow and OpenCV and work without MLX.
 To compare three strengths with one Hybrid model pass, run the following command.
 
 ```sh
-uv run spruce image.jpg --preset hybrid --strength 0.35 --strengths 0.15 0.35 0.6 --low-ram
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --preset hybrid --strength 0.35 --strengths 0.15 0.35 0.6 --low-ram -o ParkBench-hybrid.jpeg
 ```
 
 ## Compare four models
@@ -526,7 +531,7 @@ on first use and verifies its SHA-256 digest before loading.
 ```sh
 uv run mlxgen download --model AbstractFramework/seedvr2-3b-8bit
 uv run mlxgen download --model AbstractFramework/seedvr2-7b-4bit
-uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram --stats
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --compare-models --preview 960 --strength 1 --low-ram --stats
 ```
 
 | `--model` | What to inspect |
@@ -538,9 +543,9 @@ uv run spruce image.jpg --compare-models --preview 960 --strength 1 --low-ram --
 
 All four models receive the same oriented pixels, resolution and final blend.
 Strength 1 makes the differences easiest to spot. Omit it for the standard
-35% blend. The command writes `image_preview_models_comparison.png` with the
+35% blend. The command writes `ParkBench_preview_models_comparison.png` with the
 original, four results, elapsed times and aligned 1:1 centre crops. It also
-saves four individual PNGs such as `image_preview_scunet_enhanced.png`.
+saves four individual PNGs such as `ParkBench_preview_scunet_enhanced.png`.
 Use `--output-dir` to compare another setting without filename conflicts.
 `--output` names the sheet and its stem determines the individual names.
 For full resolution omit `--preview`. Start small on a 16 GB Mac.
@@ -553,7 +558,7 @@ or `--strengths` separately for single-model blend comparisons.
 To apply your choice to a single image or directory, use commands like these.
 
 ```sh
-uv run spruce image.jpg --model seedvr2-3b-8bit --strength 0.5 --output restored.png
+uv run spruce docs/benchmarks/fixtures/ParkBench.jpeg --model seedvr2-3b-8bit --strength 0.5 --output ParkBench-restored.png
 uv run spruce ./photos --batch --model scunet --strength 1 --output-dir ./denoised
 ```
 

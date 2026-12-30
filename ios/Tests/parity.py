@@ -137,7 +137,7 @@ def verify(source, folder):
             if source.name in ("face.png", "rotated.jpg", "scan.heic"):
                 verify_metadata(actual)
                 verify_metadata(target)
-            if source.suffix in (".jpg", ".heic"):
+            if source.suffix in (".jpg", ".jpeg", ".heic"):
                 if actual.format != "JPEG":
                     raise AssertionError("Expected a JPEG export")
             delta = pixel_difference(actual, target, source.name)
@@ -166,8 +166,8 @@ def exercise(device):
         cases.mkdir()
         status = cases / "status"
         fixtures(cases)
-        birthday = ROOT / "docs/benchmarks/fixtures/birthday-cast.jpg"
-        shutil.copyfile(birthday, cases / birthday.name)
+        portrait = ROOT / "docs/benchmarks/fixtures/ParkBench.jpeg"
+        shutil.copyfile(portrait, cases / portrait.name)
         sources = sorted(cases.iterdir())
         for source in sources:
             folder = cases / source.stem

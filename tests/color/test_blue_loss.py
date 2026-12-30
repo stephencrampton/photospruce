@@ -11,7 +11,7 @@ from photospruce.color.cast import blue_loss_offsets
 from photospruce.faces.detail import REVIEW_COMPATIBILITY
 from photospruce.orchestration.automatic import enhance
 
-PHOTO = Path(__file__).resolve().parents[2] / "docs/benchmarks/fixtures/birthday-cast.jpg"
+PHOTO = Path(__file__).parent / "fixtures/birthday-cast.jpg"
 
 
 def yellow(image):

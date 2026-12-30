@@ -1,8 +1,10 @@
-# Controlled benchmarks · 23 December 2026
+# Controlled benchmarks
 
 [Validation index](../README.md)
 
 ## How much did enhancement recover?
+
+The controlled ramp tests ran on 23 December 2026.
 
 The test uses a clean 1024 × 768 grayscale ramp and three controlled degradations. Higher PSNR means less pixel error against that known reference. It does not measure aesthetic preference. The clean image stayed pixel-exact.
 
@@ -14,46 +16,39 @@ The test uses a clean 1024 × 768 grayscale ramp and three controlled degradatio
 
 The figures and images above come from the five-file worker benchmark, including one repeated noisy case. The worker processed the first noisy frame in 5.30 seconds and the second in 3.53 seconds. The collection took 9.93 seconds with 5.04 CPU seconds and 823.6 MiB peak sampled RSS. The later end-to-end benchmark measured 33.87 dB on the noisy case and took 9.93 seconds including interpreter startup and exit. Small timing differences between runs are expected.
 
-## Birthday scan
+## Park bench
 
-The [birthday photo](fixtures/birthday-cast.jpg) was supplied for public regression
-testing. The fixture omits EXIF and Photoshop metadata and decodes to the same
-RGB pixels as the supplied JPEG. There is no clean reference for this scan.
+The [original photo](fixtures/ParkBench.jpeg) keeps the full 1,975 × 1,975
+crop with EXIF, GPS and editing metadata removed. Run `make demo` to
+reproduce the [default edit](fixtures/ParkBench-after.jpeg).
 
-Blue is nearly absent in much of the scan, including areas with visible red
-and green detail. The bright paper also looks yellow. Quality estimates the
-missing blue at different brightness levels and tapers the adjustment around
-faces. The original colours of clipped areas remain uncertain.
+Both settings reduced fine grain in the dark suits. Aggressive made the
+frames of the glasses stand out more, but it also deepened the shadows and
+brightened the raised hand. PhotoSpruce saved the edit and flagged
+**strong local contrast** for review. Conservative kept more of the
+original brightness range and raised no review flags.
 
-The median CIELAB b* value went from +37 in the input to +25 in the early
-Aggressive export, +9 after the blue correction and +8 with shadow recovery.
-Positive b* indicates yellow. These numbers describe JPEGs from one scan.
-A neutral median would be a poor goal for intentionally warm scenes.
-
-The table compares native measurements before JPEG encoding on a Mac with
-Metal. Both edits used Aggressive and the local filters. The middle column
-uses commit `04bd084`. Both edits passed at full strength.
-
-| Measurement | Input | Colour fix | Colour fix and shadow recovery |
+| Measurement | Original | Conservative | Aggressive (default) |
 | --- | ---: | ---: | ---: |
-| Median brightness out of 255 | 70 | 45 | 63 |
-| Median facial brightness out of 255 | 117 | 105 | 117 |
-| Fine grain | 1.52 | 0.90 | 0.71 |
-| Medium grain | 2.01 | 1.41 | 1.01 |
-| Coarse grain | 1.93 | 1.83 | 1.56 |
-| Facial edge strength | 15.13 | 25.53 | 22.35 |
-| Face compatibility | 1.00 | 0.957 | 0.979 |
+| Median brightness out of 255 | 109 | 94 | 78 |
+| Facial brightness out of 255 | 200.5 | 188 | 191.5 |
+| Fine grain | 2.72 | 1.63 | 1.05 |
+| Medium grain | 2.31 | 1.68 | 1.32 |
+| Coarse grain | 2.09 | 2.10 | 2.03 |
+| Facial edge strength | 17.15 | 23.04 | 31.06 |
+| Face compatibility | 1.000 | 0.989 | 0.975 |
 
-The new edit preserves the original facial brightness. Facial edges are less
-pronounced than in the earlier, darker edit and still stronger than in the
-input. Grain estimates use the same low-detail regions in all three versions.
+[PhotoSpruce Lab](../lab.md#checking-facial-detail) measured both edits on
+CPU at native resolution before JPEG encoding. Both passed the facial
+structure check at full strength. There is no clean reference for this
+photo, so stronger edges alone cannot establish which edit is more faithful.
 
-Run `uv run python -m unittest tests.color.test_blue_loss` to check both
-correction levels, the colour of the paper, grain, brightness and facial detail.
-The synthetic cases check that the strong treatment skips uniform sepia,
-neutral whites and conflicting colour evidence. `make test-mobile` compares
-the same scan on iPhone and iPad simulators with the Mac. Both settings matched
-the Mac pixel for pixel on the iPhone 17 and iPad (A16) simulators.
+Run these commands from the repository root to compare the measurements.
+
+```sh
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction conservative
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction aggressive
+```
 
 ## Does reusing a method save work?
 

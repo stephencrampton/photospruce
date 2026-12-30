@@ -7,9 +7,12 @@ It never uploads your photos or overwrites the originals.
 The Mac, iPhone, iPad and Python apps share one enhancement engine.
 [PhotoSpruce Lab](docs/lab.md) lets you try new treatments and measure what changed.
 
-| Original birthday scan | PhotoSpruce · default settings |
+| Park bench · original | PhotoSpruce · default settings |
 | :---: | :---: |
-| ![Yellow cast and grain around the face and hat](docs/benchmarks/fixtures/birthday-before.png) | ![The same crop with a clearer face and less yellow in the hat](docs/benchmarks/fixtures/birthday-after.png) |
+| ![Two smiling men in suits on a green park bench, one waving](docs/benchmarks/fixtures/ParkBench.jpeg) | ![The same photo with deeper greens, darker suits and clearer facial detail](docs/benchmarks/fixtures/ParkBench-after.jpeg) |
+
+Compare the grain in the jackets and the frames of the glasses.
+[See how Conservative and Aggressive compare](docs/benchmarks/README.md#park-bench).
 
 ## Try it from the command line
 
@@ -27,10 +30,12 @@ make demo
 with `winget install --id=astral-sh.uv -e`, reopen PowerShell in this folder, then run
 
 ```powershell
-uv run spruce auto docs/benchmarks/fixtures/birthday-cast.jpg
+uv run spruce auto docs/benchmarks/fixtures/ParkBench.jpeg
 ```
 
-Open `docs/benchmarks/fixtures/birthday-cast_enhanced.jpg` to see the full result.
+Open `docs/benchmarks/fixtures/ParkBench_enhanced.jpeg` to see the full result.
+PhotoSpruce saves the copy and flags `strong local contrast` for review.
+Zoom in on the faces and the raised hand to decide if you like the contrast.
 
 **Try your own JPEG, PNG, HEIC or HEIF files.** Replace the example paths below.
 

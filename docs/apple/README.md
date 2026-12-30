@@ -6,6 +6,12 @@ Build on a Mac. Download and unzip the whole repository or clone it with Git.
 In Terminal, type `cd `, drag the PhotoSpruce repository folder into the window
 and press Return. Stay online for the first build. Both apps include Python.
 
+To try the [park bench photo](../benchmarks/fixtures/ParkBench.jpeg), open it
+on your Mac or save it to Photos on your iPhone or iPad. After enhancing it,
+drag the divider across the glasses and the raised hand. Compare the
+[default edit](../benchmarks/fixtures/ParkBench-after.jpeg) with **Conservative**
+if the shadows in the suits look too dark.
+
 ## First iPhone or iPad installation
 
 1. Install [Xcode](https://developer.apple.com/xcode/) and open it. Accept the
@@ -92,7 +98,7 @@ pixels may differ from Mac decoding even with identical settings.
    reveals the saved copy.
 
 A folder named `Holiday` gets a sibling named `Holiday - Enhanced` with the
-same subfolders. A single `beach.jpg` gets a copy named `beach_enhanced.jpg`.
+same subfolders. A single `ParkBench.jpeg` gets a copy named `ParkBench_enhanced.jpeg`.
 Change **Save in** to pick another parent folder. Repeated runs add a number
 to avoid overwriting earlier results. Edited HEIC and HEIF photos become JPEGs.
 **Original kept** means the quality checks preferred an unchanged copy.

@@ -3,7 +3,7 @@
 | Report | What it covers |
 | --- | --- |
 | [Controlled benchmarks](benchmarks/README.md) | Synthetic reference images, denoising, processing cost and shoot reuse |
-| [Birthday scan](benchmarks/README.md#birthday-scan) | Colour cast, shadow brightness, grain and facial detail on a public test photo |
+| [Park bench](benchmarks/README.md#park-bench) | How Conservative and Aggressive affect grain, contrast and facial detail in the example photo |
 | [Collection validation](collection-validation.md) | Aggregate results from 42 real photographs, review rates and limitations |
 | [Updated comparison](collection-v2.md) | Colour, grouping and review changes against the original 42 files |
 

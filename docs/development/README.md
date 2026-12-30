@@ -9,7 +9,7 @@ From the repository root on macOS or Linux, run
 ```sh
 make install
 make check
-uv run spruce lab docs/benchmarks/fixtures/faded-before.png --preset restore
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --preset restore
 ```
 
 On Windows with [uv](https://docs.astral.sh/uv/getting-started/installation/),
@@ -87,7 +87,7 @@ file creation. Both use the same model and strength defaults as the CLI.
 
 `make mac` compiles the SwiftUI window and embeds uv's relocatable Python
 3.12 runtime with the image dependencies pinned in `uv.lock`. It signs the app
-locally, checks the faded ramp and birthday scan with AI 2× through the bundled
+locally, checks the faded ramp and park bench photo with AI 2× through the bundled
 interpreter, then creates and verifies `dist/PhotoSpruce.dmg`. The test photos
 stay outside the app. The build uses temporary staging and leaves
 the Python development environment alone. `make clean` deletes the DMG.
@@ -124,7 +124,7 @@ Shared synthetic inputs and model substitutes live in `tests/support.py`.
 
 `make check` runs offline unit tests, Ruff linting and formatting checks.
 `make format` applies fixes. `make clean` deletes build outputs, archives, the DMG and test caches.
-The suite includes synthetic inputs, a public scan and mocked inference. For a real model
+The suite includes synthetic inputs, the colour regression scan and mocked inference. For a real model
 check, use a small preview with `--stats --compare`. Review real scans,
 portraits and well-exposed originals separately before changing defaults.
 

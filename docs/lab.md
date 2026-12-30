@@ -10,8 +10,8 @@ From the repository root with [uv](https://docs.astral.sh/uv/) installed, run
 
 ```sh
 uv sync --locked
-uv run spruce lab docs/benchmarks/fixtures/faded-before.png --preset restore
-uv run spruce lab docs/benchmarks/fixtures/dark-before.png --correction aggressive
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --preset restore
+uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction aggressive
 ```
 
 The command prints JSON and leaves the photos untouched. Each trial includes
@@ -39,12 +39,12 @@ under `skipped`.
 
 ## Checking shadows and grain
 
-Run `uv run spruce lab docs/benchmarks/fixtures/birthday-cast.jpg --correction aggressive`.
+Run `uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction aggressive`.
 Compare `trials.original.diagnostics` with `trials.regional.diagnostics`. Check
 `median` and `face_light` for brightness, `clip` for lost headroom and `fine`,
 `medium`, `coarse` and `color_noise` for grain. Inspect the photo alongside
 these values because smoothing can reduce both grain and fine detail.
-See the [measured results](benchmarks/README.md#birthday-scan).
+See the [measured results](benchmarks/README.md#park-bench).
 
 Quality collection reports include `quality.plan.shadow_lift`, the maximum
 additional lift in 8-bit levels before validation and blending. This curve
@@ -55,7 +55,7 @@ low-light and exposure adjustments available.
 
 ## Checking facial detail
 
-Use `uv run spruce lab portrait.png --correction aggressive` and compare
+Use `uv run spruce lab docs/benchmarks/fixtures/ParkBench.jpeg --correction aggressive` and compare
 `trials.original.diagnostics` with `trials.regional.diagnostics`. No clean
 reference image is needed for these two measurements.
 
@@ -140,7 +140,7 @@ only when selected. This command runs with temporary extra dependencies after
 the locked sync above. It keeps the project's OpenCV major version.
 
 ```sh
-uv run --no-sync --with 'pyiqa==0.1.17' --with 'opencv-python-headless<5' python -m photospruce lab docs/benchmarks/fixtures/noisy-before.png --metric niqe --metric brisque
+uv run --no-sync --with 'pyiqa==0.1.17' --with 'opencv-python-headless<5' python -m photospruce lab docs/benchmarks/fixtures/ParkBench.jpeg --metric niqe --metric brisque
 ```
 
 Repeat `--metric` with `musiq`, `maniqa`, `clipiqa` or `lpips` as needed.
@@ -182,11 +182,11 @@ from PIL import ImageEnhance
 from photospruce.image.photos import load_photo
 from photospruce.lab import REGIONAL, Method, Metric, compare
 
-image = load_photo(Path("docs/benchmarks/fixtures/faded-before.png"))
+image = load_photo(Path("docs/benchmarks/fixtures/ParkBench.jpeg"))
 contrast = Method(
     "mild-contrast",
     apply=lambda rgb, analysis: ImageEnhance.Contrast(rgb).enhance(1.12),
-    when=lambda analysis: analysis.before.white - analysis.before.black < 160,
+    when=lambda analysis: analysis.before.white - analysis.before.black < 180,
 )
 
 
