@@ -20,7 +20,7 @@ from ..eval.diagnostics import (
 )
 from ..eval.quality import review_signals, validate_candidate
 from ..image.regional import Denoiser, original, render_quality
-from ..image.restoration import Plan, plan_for
+from ..image.restoration import Lighting, Plan, plan_for
 from ..timing import stage
 
 
@@ -39,8 +39,8 @@ class Analysis:
 
 
 def inspect_photo(image: Image.Image, correction: str, dehaze: str = "auto") -> Analysis:
-    if correction not in ("conservative", "aggressive"):
-        raise ValueError("Choose conservative or aggressive correction")
+    if correction not in ("conservative", "aggressive", "detail"):
+        raise ValueError("Choose conservative, aggressive or detail correction")
     if dehaze not in ("auto", "off", "on"):
         raise ValueError("Choose auto, off or on for dehaze")
     with stage("features"):
@@ -91,6 +91,7 @@ def enhance(
     forced: str | None = None,
     *,
     review_sheet: bool = True,
+    lighting: Lighting = Lighting(),
 ) -> tuple[Image.Image, dict[str, object], Image.Image | None]:
     """Run Quality correction and return the accepted image, report and optional review sheet."""
     start = time.perf_counter()
@@ -99,6 +100,8 @@ def enhance(
         raise ValueError("Use the same Quality correction as the reviewed run")
     analysis = inspect_photo(image, correction, dehaze)
     before, plan, regions = analysis.before, analysis.plan, analysis.regions
+    plan.lighting = lighting
+    adjusted = lighting != Lighting()
     small, balance, screen = analysis.small, analysis.balance, analysis.screen
     preview_s = time.perf_counter() - start
     errors = {}
@@ -109,7 +112,7 @@ def enhance(
     target = original(image)
     after = before
     mix = 0.0
-    trial = forced == name or (not forced and analysis.try_regional)
+    trial = forced == name or (not forced and (analysis.try_regional or adjusted))
     review = None
     render_info = {}
     if trial:
@@ -130,7 +133,8 @@ def enhance(
                 regions,
                 balance,
                 forced,
-                offer_weak=correction == "aggressive",
+                # A requested lighting change can be useful without increasing contrast.
+                offer_weak=correction == "aggressive" or adjusted,
             )
         render_info["candidate_face_compatibility"] = result.face_compatibility
         if errors:
@@ -174,10 +178,17 @@ def enhance(
 
 
 def app_edit(
-    image: Image.Image, correction: str, *, upscale: bool = False, mobile: bool = False
+    image: Image.Image,
+    correction: str,
+    *,
+    upscale: bool = False,
+    mobile: bool = False,
+    lighting: Lighting = Lighting(),
 ) -> tuple[Image.Image, dict[str, object]]:
     """Apply the offline settings shared by both Apple apps and spruce auto."""
-    target, report, _ = enhance(image, None, correction, "auto", review_sheet=False)
+    target, report, _ = enhance(
+        image, None, correction, "auto", review_sheet=False, lighting=lighting
+    )
     if upscale:
         from ..image.upscale import upscale as double
 

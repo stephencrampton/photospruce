@@ -46,13 +46,13 @@ enum AlbumItem {
 }
 
 extension MobileEngine {
-    func process(_ item: AlbumItem, in root: URL, correction: Correction, upscale: Bool) async throws -> Photo {
+    func process(_ item: AlbumItem, in root: URL, settings: EditSettings) async throws -> Photo {
         let folder = root.appendingPathComponent(UUID().uuidString)
         let source = folder.appendingPathComponent("original")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             try await item.data().write(to: source)
-            let photo = try enhance(source, correction: correction, upscale: upscale)
+            let photo = try enhance(source, settings: settings)
             if photo.unchanged { try? FileManager.default.removeItem(at: folder) }
             return photo
         } catch {
@@ -99,11 +99,29 @@ enum AlbumLibrary {
     }
 }
 
+struct PhotoBatch: Identifiable {
+    let id = UUID()
+    let items: [AlbumItem]
+    let title: String
+
+    // Spread the examples over the selection without loading the full library.
+    static func sampleIndices(count: Int) -> [Int] {
+        guard count > 3 else { return Array(0..<count) }
+        var positions = [0, count / 2, count - 1]
+        for i in [1, 3, 5, 7] {
+            let position = i * count / 8
+            if !positions.contains(position) { positions.append(position) }
+        }
+        return positions
+    }
+}
+
 struct AlbumWorkspace: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var vertical
-    @State private var correction = Correction.initial
-    @State private var upscale = false
+    @State private var settings = EditSettings()
+    @State private var guideWithSamples = false
+    @State private var pending: PhotoBatch?
     @State private var albums = [PHAssetCollection]()
     @State private var picked = [PhotosPickerItem]()
     @State private var access: PHAuthorizationStatus?
@@ -174,10 +192,16 @@ struct AlbumWorkspace: View {
             .alert("PhotoSpruce", isPresented: Binding(
                 get: { message != nil }, set: { if !$0 { message = nil } }
             )) { Button("OK") { message = nil } } message: { Text(message ?? "") }
+            .sheet(item: $pending) { batch in
+                LightingEditor(settings: settings, batch: batch) { lighting in
+                    settings.lighting = lighting
+                    Task { await run(batch.items, title: batch.title) }
+                }
+            }
             .onChange(of: picked) { _, items in
                 if !items.isEmpty {
                     picked = []
-                    Task { await run(items.map(AlbumItem.picked), title: "Selected Photos") }
+                    start(items.map(AlbumItem.picked), title: "Selected Photos")
                 }
             }
         }
@@ -185,11 +209,15 @@ struct AlbumWorkspace: View {
 
     private var chooser: some View {
         List {
-            Section("Correction") {
-                Picker("Correction", selection: $correction) {
-                    ForEach(Correction.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.pickerStyle(.segmented)
-                UpscaleToggle(enabled: $upscale)
+            Section {
+                AdjustmentControls(settings: $settings)
+                Toggle("Guide with samples", isOn: $guideWithSamples)
+            } header: {
+                Text("Enhancement")
+            } footer: {
+                Text(guideWithSamples
+                     ? "Preview up to three photos and adjust the lighting for the whole batch before starting."
+                     : "Enhance all selected photos automatically, then choose which copies to save.")
             }
             Section {
                 if access == nil {
@@ -202,7 +230,7 @@ struct AlbumWorkspace: View {
                 ForEach(albums, id: \.localIdentifier) { album in
                     Button {
                         let items = AlbumLibrary.items(in: album)
-                        Task { await run(items, title: album.localizedTitle ?? "Photos") }
+                        start(items, title: album.localizedTitle ?? "Photos")
                     } label: {
                         Label(album.localizedTitle ?? "Untitled", systemImage: "rectangle.stack")
                     }
@@ -236,6 +264,7 @@ struct AlbumWorkspace: View {
         return VStack(spacing: 10) {
             Text("\(progress) processed · \(unchanged) unchanged · \(failed) failed")
                 .font(.caption).foregroundStyle(.secondary)
+            if let scene = photo.scene { Text(scene).font(.caption).foregroundStyle(jade) }
             if let summary = photo.faceSummary {
                 Text(summary).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
@@ -273,9 +302,18 @@ struct AlbumWorkspace: View {
         }.padding(16).frame(maxWidth: 480).disabled(saving)
     }
 
+    @MainActor private func start(_ items: [AlbumItem], title: String) {
+        guard !running, pending == nil else { return }
+        guard !items.isEmpty else { message = "This album has no still photos."; return }
+        if guideWithSamples {
+            pending = PhotoBatch(items: items, title: title)
+        } else {
+            Task { await run(items, title: title) }
+        }
+    }
+
     @MainActor private func run(_ items: [AlbumItem], title: String) async {
         guard !running else { return }
-        guard !items.isEmpty else { message = "This album has no still photos."; return }
         running = true
         stopping = false
         progress = 0
@@ -287,7 +325,7 @@ struct AlbumWorkspace: View {
         for item in items {
             if stopping { break }
             do {
-                let edit = try await MobileEngine.shared.process(item, in: root, correction: correction, upscale: upscale)
+                let edit = try await MobileEngine.shared.process(item, in: root, settings: settings)
                 if edit.unchanged {
                     unchanged += 1
                 } else {

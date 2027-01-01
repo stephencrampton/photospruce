@@ -25,7 +25,9 @@ static NSString *initializeRuntime(void) {
 
 @implementation PythonBridge
 + (NSString *)process:(NSString *)source destination:(NSString *)destination
-           correction:(NSString *)correction upscale:(BOOL)upscale error:(NSError **)error {
+           correction:(NSString *)correction upscale:(BOOL)upscale
+           brightness:(NSInteger)brightness shadows:(NSInteger)shadows
+           highlights:(NSInteger)highlights error:(NSError **)error {
     static dispatch_once_t once;
     static NSString *startupError;
     dispatch_once(&once, ^{ startupError = initializeRuntime(); });
@@ -34,8 +36,9 @@ static NSString *initializeRuntime(void) {
     if (!failure) {
         PyGILState_STATE state = PyGILState_Ensure();
         PyObject *module = PyImport_ImportModule("photospruce.presentation.mobile");
-        PyObject *result = module ? PyObject_CallMethod(module, "process", "sssi",
-            source.UTF8String, destination.UTF8String, correction.UTF8String, (int)upscale) : NULL;
+        PyObject *result = module ? PyObject_CallMethod(module, "process", "sssiiii",
+            source.UTF8String, destination.UTF8String, correction.UTF8String, (int)upscale,
+            (int)brightness, (int)shadows, (int)highlights) : NULL;
         const char *json = result ? PyUnicode_AsUTF8(result) : NULL;
         if (json) {
             report = [NSString stringWithUTF8String:json];

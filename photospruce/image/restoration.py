@@ -24,6 +24,28 @@ if TYPE_CHECKING:
 MAX_SHADOW_LIFT = 22.0
 
 
+@dataclass(frozen=True)
+class Lighting:
+    brightness: int = 0
+    shadows: int = 0
+    highlights: int = 0
+
+    def __post_init__(self):
+        if not all(-100 <= v <= 100 for v in (self.brightness, self.shadows, self.highlights)):
+            raise ValueError("Lighting adjustments must be between -100 and 100.")
+
+    def apply(self, curve: np.ndarray) -> np.ndarray:
+        """Adjust luminance while keeping black, white and the order of tones."""
+        if self == Lighting():
+            return curve
+        # A smooth midtone shift followed by two independent half-range
+        # curves. Each has a maximum slope change below 1 even at full scale.
+        x = unit(curve / 255)
+        x = x + (self.brightness / 100) * 0.6 * x * (1 - x)
+        band = np.where(x < 0.5, self.shadows, self.highlights)
+        return (255 * x + 0.24 * band * np.sin(2 * np.pi * x) ** 2).astype(np.float32)
+
+
 @dataclass
 class Plan:
     strength: float
@@ -34,6 +56,8 @@ class Plan:
     vibrance: float
     monochrome: bool
     shadow_lift: float = 0.0
+    lighting: Lighting = Lighting()
+    preserve_detail: bool = False
 
 
 def unit(x):
@@ -70,7 +94,7 @@ def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
         * unit((d.white - 205) / 32)
         * unit((d.median - d.black - max(6, 3 * d.grain)) / 22)
     )
-    return Plan(
+    plan = Plan(
         strength,
         float(haze * strength),
         float((0.82 if strong else 0.61) * grain),
@@ -82,6 +106,12 @@ def plan_for(d: Diagnostics, correction: str, dehaze: str) -> Plan:
         mono,
         float(MAX_SHADOW_LIFT * strength * shadows),
     )
+    if correction == "detail":
+        plan.preserve_detail = True
+        plan.denoise *= 0.3
+        plan.deblock *= 0.5
+        plan.sharpen = min(plan.sharpen, 0.35)
+    return plan
 
 
 def tone_curve(d: Diagnostics, plan: Plan) -> np.ndarray:
@@ -178,6 +208,21 @@ def shadow_smoothing(d: Diagnostics, plan: Plan, pred: np.ndarray | None) -> flo
     return float(plan.shadow_lift / MAX_SHADOW_LIFT * unit((d.grain - 0.8) / 1.4))
 
 
+def fine_edges(y: np.ndarray, grain: float) -> np.ndarray:
+    """Find narrow, aligned strokes that disappear in the broad edge detector."""
+    # Local gradient directions agree along a blade of grass, even on
+    # opposite sides of it. Random grain has little directional agreement.
+    dx = cv2.Sobel(y, cv2.CV_32F, 1, 0, scale=0.125)
+    dy = cv2.Sobel(y, cv2.CV_32F, 0, 1, scale=0.125)
+    xx = cv2.blur(dx * dx, (7, 7))
+    yy = cv2.blur(dy * dy, (7, 7))
+    xy = cv2.blur(dx * dy, (7, 7))
+    energy = xx + yy
+    coherence = cv2.magnitude(xx - yy, 2 * xy) / (energy + 1)
+    threshold = max(2, min(8, grain * 0.75))
+    return unit((coherence - 0.42) / 0.4) * unit(energy / threshold**2 - 0.5)
+
+
 def clean_tile(
     src: np.ndarray, pred: np.ndarray | None, d: Diagnostics, plan: Plan
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -193,6 +238,10 @@ def clean_tile(
     threshold = float(1.5 + 0.64 * min(d.grain, 10))
     edges = unit((cv2.magnitude(dx, dy) / 8 - 0.25 * threshold) / (1.5 * threshold))
     edges = cv2.GaussianBlur(edges, (0, 0), 1.5)
+    # Protect native strokes from smoothing without sharpening them as well.
+    sharp_edges = edges
+    if plan.strength < 1 and (plan.denoise or textured or plan.preserve_detail):
+        edges = np.maximum(edges, fine_edges(y, d.grain))
     # A small edge-selective pass attenuates only discontinuities at
     # JPEG block boundaries that exceed both neighbouring differences.
     if plan.deblock:
@@ -215,6 +264,8 @@ def clean_tile(
     extra = float(unit((d.grain - 1.6) / 3) * (0.16 + 0.19 * plan.haze))
     if textured:
         extra = 0.51 if plan.strength < 1 else 0.68
+    if plan.preserve_detail:
+        extra *= 0.2
     if extra or plan.haze > 0.45:
         flat = cv2.GaussianBlur(arr, (0, 0), sigma)
         amount = np.maximum(extra, plan.haze * 0.35 * unit((98 - low.astype(np.float32)) / 40))
@@ -227,7 +278,7 @@ def clean_tile(
         base = cv2.GaussianBlur(cv2.pyrDown(arr), (0, 0), 2.5)
         flat = cv2.pyrUp(base, dstsize=(arr.shape[1], arr.shape[0]))
         arr += np.clip(flat - arr, -10, 10) * weight[:, :, None]
-    return arr.astype(np.float32, copy=False), edges
+    return arr.astype(np.float32, copy=False), sharp_edges
 
 
 def finish_tile(
@@ -310,7 +361,7 @@ def restore(
         field[:, :, 0] += detail
         result.info["face_detail_attempts"] = count
     offset = channel_offsets(small, cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), d, plan)
-    curve = tone_curve(d, plan)
+    curve = plan.lighting.apply(tone_curve(d, plan))
     step = 896
     # The half-resolution shadow filter needs additional neighbouring pixels.
     halo = 64 if screen or shadow_smoothing(d, plan, pred) else 32

@@ -6,6 +6,9 @@ NS_ASSUME_NONNULL_BEGIN
                    destination:(NSString *)destination
                     correction:(NSString *)correction
                        upscale:(BOOL)upscale
+                    brightness:(NSInteger)brightness
+                       shadows:(NSInteger)shadows
+                    highlights:(NSInteger)highlights
                          error:(NSError **)error;
 @end
 NS_ASSUME_NONNULL_END

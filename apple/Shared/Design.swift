@@ -11,6 +11,7 @@ struct Photo: Identifiable {
     var error: String?
     var upscaleBackend: String?
     var faceCompatibility: Double?
+    var scene: String?
 
     var faceSummary: String? {
         guard let score = faceCompatibility else { return nil }

@@ -18,8 +18,7 @@ private struct Workspace: View {
     @State private var selection: PhotosPickerItem?
     @State private var photo: Photo?
     @State private var comparison = Comparison.split
-    @State private var correction = Correction.initial
-    @State private var upscale = false
+    @State private var settings = EditSettings()
     @State private var showingAlbums = false
     @State private var showingPrivacy = false
     @State private var progress: String?
@@ -106,8 +105,7 @@ private struct Workspace: View {
                     .toolbar { Button("Done") { showingPrivacy = false } }
                 }
             }
-            .onChange(of: correction) { _, _ in resetEdit() }
-            .onChange(of: upscale) { _, _ in resetEdit() }
+            .onChange(of: settings) { _, _ in resetEdit() }
             .alert("PhotoSpruce", isPresented: Binding(
                 get: { message != nil }, set: { if !$0 { message = nil } }
             )) { Button("OK") { message = nil } } message: { Text(message ?? "") }
@@ -156,10 +154,8 @@ private struct Workspace: View {
 
     private func controls(_ photo: Photo) -> some View {
         VStack(spacing: 14) {
-            Picker("Correction", selection: $correction) {
-                ForEach(Correction.allCases, id: \.self) { Text($0.title).tag($0) }
-            }.pickerStyle(.segmented)
-            UpscaleToggle(enabled: $upscale)
+            AdjustmentControls(settings: $settings, source: photo.id)
+            if let scene = photo.scene { Text(scene).font(.caption).foregroundStyle(jade) }
             if photo.unchanged {
                 Label("Original kept", systemImage: "checkmark.circle").foregroundStyle(jade)
                 Text("No safe improvement was found.").font(.footnote).foregroundStyle(.secondary)
@@ -177,7 +173,7 @@ private struct Workspace: View {
                     Label(saved ? "Saved to Photos" : "Save a Copy", systemImage: saved ? "checkmark" : "square.and.arrow.down")
                 }.buttonStyle(ActionStyle()).disabled(saved)
             } else {
-                Text(correction.hint)
+                Text(settings.preset.hint)
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { Task { await enhance(photo) } } label: {
                     Label("Enhance Photo", systemImage: "wand.and.stars")
@@ -216,7 +212,7 @@ private struct Workspace: View {
         progress = "Enhancing and checking your photo…"
         defer { progress = nil }
         do {
-            photo = try await MobileEngine.shared.enhance(source.id, correction: correction, upscale: upscale)
+            photo = try await MobileEngine.shared.enhance(source.id, settings: settings)
             comparison = .split
         } catch { message = error.localizedDescription }
     }

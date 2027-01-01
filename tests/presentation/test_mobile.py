@@ -6,9 +6,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
 
+from photospruce.image.restoration import Lighting
 from photospruce.orchestration.automatic import enhance
 from photospruce.presentation.mobile import process
 from tests.support import ramp
@@ -22,6 +24,51 @@ class MobileTests(unittest.TestCase):
 
     def run_bridge(self, level="conservative"):
         return json.loads(process(str(self.source), str(self.output), level))
+
+    def test_lighting_remains_monotone_and_respects_tonal_ranges(self):
+        x = np.arange(256, dtype=np.float32)
+        for b in (-100, 100):
+            for s in (-100, 100):
+                for h in (-100, 100):
+                    curve = Lighting(b, s, h).apply(x)
+                    self.assertTrue(np.all(np.diff(curve) >= 0))
+                    np.testing.assert_allclose(curve[[0, 255]], [0, 255], atol=0.001)
+        shadows = Lighting(shadows=75).apply(x)
+        highlights = Lighting(highlights=-75).apply(x)
+        self.assertGreater(shadows[64], 80)
+        self.assertLess(highlights[191], 175)
+        np.testing.assert_allclose(shadows[128:], x[128:], atol=0.001)
+        np.testing.assert_allclose(highlights[:128], x[:128], atol=0.001)
+        with self.assertRaises(ValueError):
+            Lighting(brightness=101)
+
+    def test_requested_lighting_on_clean_photo_still_checks_safety(self):
+        ramp().save(self.source, format="PNG")
+        args = (str(self.source), str(self.output), "conservative", False, 40, 20, -10)
+        with patch("photospruce.eval.quality.unsafe", return_value="increased clipping"):
+            self.assertNotIn("output", json.loads(process(*args)))
+        report = json.loads(process(*args))
+        self.assertEqual(report["output"], self.output.name)
+        with Image.open(self.output) as out:
+            self.assertGreater(out.getpixel((256, 0))[0], 138)
+
+    def test_narrow_strokes_survive_upscale_while_flat_noise_falls(self):
+        # Thin, tilted blades and an adjacent grainy region of the same colour.
+        rng = np.random.default_rng(33)
+        y, x = np.indices((384, 512))
+        z = 100 + 14 * np.sin((x - 0.32 * y) * 1.65) + rng.normal(0, 2, x.shape)
+        z[:, 256:] = rng.normal(100, 6, (384, 256))
+        src = np.stack([z - 25, z + 37, z - 35], axis=2).astype("uint8")
+        Image.fromarray(src).save(self.source, format="PNG")
+        for level, minimum in (("conservative", 0.78), ("detail", 0.88)):
+            output = self.root / f"{level}.png"
+            report = json.loads(process(str(self.source), str(output), level, True))
+            self.assertEqual(report["method"], "quality-" + level)
+            with Image.open(output) as result:
+                self.assertEqual(result.size, (1024, 768))
+                plane = np.asarray(result.resize((512, 384), Image.Resampling.BOX))[:, :, 1]
+                self.assertGreater(plane[:, :235].std(), minimum * src[:, :235, 1].std())
+                self.assertLess(plane[:, 280:].std(), 0.90 * src[:, 280:, 1].std())
 
     def test_no_change_does_not_publish_duplicate(self):
         ramp().save(self.source, format="PNG")

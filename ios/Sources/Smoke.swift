@@ -13,11 +13,12 @@ func runSmokeTest() async {
             try "passed".write(to: status, atomically: true, encoding: .utf8)
             return
         }
+        try await testGuidance(root)
         let cases = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         for item in cases.sorted(by: { $0.path < $1.path }) where item.hasDirectoryPath {
             let source = item.appendingPathComponent("original")
             if ["alpha", "face"].contains(item.lastPathComponent) {
-                let edit = try await MobileEngine.shared.enhance(source, correction: .aggressive, upscale: true)
+                let edit = try await MobileEngine.shared.enhance(source, settings: EditSettings(.aggressive, upscale: true))
                 guard let result = edit.result else { throw MobileEngine.Failure.write }
                 try FileManager.default.moveItem(at: result, to: item.appendingPathComponent("2x.png"))
                 if let score = edit.faceCompatibility {
@@ -25,9 +26,9 @@ func runSmokeTest() async {
                 }
                 try (edit.upscaleBackend ?? "unknown").write(to: item.appendingPathComponent("backend"), atomically: true, encoding: .utf8)
             }
-            for level in Correction.allCases {
-                let photo = try await MobileEngine.shared.enhance(source, correction: level)
-                let name = level.rawValue
+            for level in [Preset.conservative, .aggressive] {
+                let photo = try await MobileEngine.shared.enhance(source, settings: EditSettings(level))
+                let name = level.correction
                 if let result = photo.result {
                     try FileManager.default.moveItem(at: result, to: item.appendingPathComponent(name + ".output"))
                 }
@@ -39,6 +40,35 @@ func runSmokeTest() async {
     } catch {
         try? error.localizedDescription.write(to: status, atomically: true, encoding: .utf8)
     }
+}
+
+private func testGuidance(_ root: URL) async throws {
+    func profile(_ area: CGFloat, _ human: Bool, _ edges: Double = 0) -> SceneProfile {
+        SceneProfile.classify(faceArea: area, person: human, low: 35, median: 130,
+                              high: 195, edgeFraction: edges)
+    }
+    let auto = EditSettings()
+    guard PhotoBatch.sampleIndices(count: 2) == [0, 1],
+          PhotoBatch.sampleIndices(count: 100).prefix(3) == [0, 50, 99],
+          PhotoBatch.sampleIndices(count: 100).count <= 7,
+          profile(0.1, true).resolve(auto).preset == .conservative,
+          profile(0.01, false).subject == .people,
+          profile(0, true).resolve(auto).lighting.shadows > 0,
+          profile(0, false).resolve(auto).preset == .aggressive,
+          profile(0, false, 0.5).resolve(auto).preset == .detail,
+          profile(0.1, true).resolve(EditSettings(.backlit)) == EditSettings(.backlit)
+    else { throw AlbumError.guidance }
+    let source = root.appendingPathComponent("clean/original")
+    let sample = try await MobileEngine.shared.thumbnail(.photo(source))
+    defer { try? FileManager.default.removeItem(at: sample.url) }
+    var guided = auto
+    guided.lighting = Lighting(brightness: 30, shadows: 25, highlights: -20)
+    let preview = try await MobileEngine.shared.enhance(sample.url, settings: guided, profile: sample.profile)
+    defer { if let url = preview.result { try? FileManager.default.removeItem(at: url) } }
+    let photo = try await MobileEngine.shared.enhance(source, settings: guided)
+    guard let copy = photo.result, preview.result != nil, photo.scene == preview.scene,
+          photo.scene != nil else { throw AlbumError.guidance }
+    try FileManager.default.moveItem(at: copy, to: root.appendingPathComponent("guided.png"))
 }
 
 /// Run only in the disposable simulator created by ios.Tests.album.
@@ -54,11 +84,15 @@ private func testAlbum(_ root: URL) async throws {
     }
     let items = AlbumLibrary.items(in: original)
     guard items.count == 3 else { throw AlbumError.count }
+    let sample = try await MobileEngine.shared.thumbnail(.album(items[0]))
+    defer { try? FileManager.default.removeItem(at: sample.url) }
     var edits = [URL]()
     var originals = [URL: PHAsset]()
     var sawCapture = false
     for item in items {
-        let photo = try await MobileEngine.shared.process(item, in: root, correction: .aggressive, upscale: true)
+        var settings = EditSettings(.adaptive, upscale: true)
+        settings.lighting.shadows = 15
+        let photo = try await MobileEngine.shared.process(item, in: root, settings: settings)
         guard let copy = photo.result else { throw AlbumError.edit }
         guard case .asset(let asset) = item else { throw AlbumError.missing }
         if let location = asset.location, let date = asset.creationDate,
@@ -83,7 +117,7 @@ private func testAlbum(_ root: URL) async throws {
 }
 
 private enum AlbumError: String, LocalizedError {
-    case access, missing, count, edit, save, capture, metadata
+    case access, missing, count, edit, save, capture, metadata, guidance
     var errorDescription: String? { "Album test failed at " + rawValue }
 }
 #endif

@@ -57,6 +57,10 @@ make ios-run
 ```
 
 This builds, signs, installs and opens PhotoSpruce. Tap **Choose Photo → Enhance Photo → Save a Copy**.
+For a batch, tap **Choose Album** and use **Adaptive**. Turn on **Guide with samples**
+to adjust lighting on a few examples before processing the selection.
+[Presets and lighting](docs/apple/README.md#choose-a-preset-and-adjust-lighting-on-iphone-or-ipad)
+
 For an unsigned build only, run `make ios`. [First time using Xcode?](docs/apple/README.md)
 
 ## Build the Mac app

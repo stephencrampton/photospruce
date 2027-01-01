@@ -49,17 +49,42 @@ if the shadows in the suits look too dark.
 - **Expired app** — [Personal Team profiles](https://developer.apple.com/help/account/basics/about-your-developer-account)
   expire after seven days. Reconnect and run `make ios-run` again.
 
+## Choose a preset and adjust lighting on iPhone or iPad
+
+**Adaptive** is the mobile default. It uses on-device face and person detection,
+the spread of light and dark tones, and the amount of fine texture. It starts
+gently on close portraits, keeps stronger small-face correction for people in a
+wider scene and uses less smoothing for detailed scenes in good light.
+These are estimates. Check the label under the photo and switch presets if
+the result looks wrong.
+
+Tap the preset name to choose **Conservative**, **Aggressive**, **Fine Detail**,
+**Backlit** or **Low Light**. Try Fine Detail for grass and hair. It can also
+retain more grain. **AI 2×** is optional with every preset.
+
+Tap **Lighting** to change brightness, shadows or highlights. Use **Show original**
+to compare a single photo. Reset returns to the chosen preset’s starting values.
+Choosing a new preset resets the sliders. Tap **Done**, then **Enhance Photo**
+to apply the settings at full resolution. The small lighting preview skips AI 2×.
+The final edit can differ as the engine checks full-size detail and grain.
+
 ## Enhance an album on iPhone or iPad
 
-1. Tap **Choose Album** or the stack icon. Choose the correction and optionally
-   enable **AI 2×**. Tap **Show My Albums** and allow full Photos access to list
+1. Tap **Choose Album** or the stack icon. Leave **Guide with samples** off for
+   automatic processing or turn it on to tune the batch before starting.
+   Choose a preset and optionally enable **AI 2×**. Tap **Show My Albums** and allow full Photos access to list
    albums and Favorites. You can also use **Select Multiple Photos** with the
    system picker without giving PhotoSpruce full library access.
-2. Tap an album to start. Keep PhotoSpruce open. It processes one still image at
+2. Select your photos or tap an album. With guidance on, the app checks up to
+   seven examples spread across the selection and shows up to three, favouring
+   different subjects, lighting and textures. Use the arrows to compare samples.
+   The sliders apply across the batch. With Adaptive they adjust each photo’s
+   own settings. Tap **Enhance** to start or **Cancel** to go back.
+3. Keep PhotoSpruce open. It processes one still image at
    a time and holds the originals and previews in temporary storage for review.
    Large albums need free space for these files. **Stop** finishes the current
    photo and keeps completed edits available for review.
-3. Use the arrows and comparison menu to inspect the edits. All edits start
+4. Use the arrows and comparison menu to inspect the edits. All edits start
    selected. Tap **Include** to exclude or reselect an image, or **Deselect All**
    to pick just a few. Tap **Save** to write the selected copies. With album
    access these go into a new album ending in `– Enhanced`. Picker-only saves go
@@ -113,7 +138,8 @@ workflow](https://developer.apple.com/documentation/security/notarizing-macos-so
 
 ## What matches across devices
 
-The apps and `spruce auto` use the same correction, face checks, review
+With Conservative or Aggressive and neutral sliders, the apps and `spruce auto`
+use the same correction, face checks, review
 decisions and optional 2× enlargement. Edited copies retain available capture
 details and GPS coordinates. The Mac and CLI save a complete folder with
 unchanged files copied exactly. On iOS, you choose which edits to save to

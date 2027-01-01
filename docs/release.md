@@ -14,7 +14,7 @@ number for each upload.
 ```sh
 make check
 make test-mobile test-album
-make ios-archive BUILD_NUMBER=4
+make ios-archive BUILD_NUMBER=5
 ```
 
 The archive target signs locally with the team selected in Xcode. It checks
@@ -42,7 +42,7 @@ in the app independently of the tester agreement.
 1. Use the PhotoSpruce iOS record in [App Store Connect](https://appstoreconnect.apple.com/apps).
    Its primary language is English (United States). Xcode uses
    `com.stephencrampton.PhotoSpruce.mobile` for both the bundle ID and SKU.
-2. Open `build/PhotoSpruce-4.xcarchive` in Xcode Organizer. Validate it, then
+2. Open `build/PhotoSpruce-5.xcarchive` in Xcode Organizer. Validate it, then
    choose **Distribute App → App Store Connect** using automatic signing.
    **TestFlight Internal Only** excludes external friends.
 3. Once processed, check the build number and resolve any warnings. Enter
@@ -64,9 +64,10 @@ Save only the copies you want. No account or photo upload required.
 
 ## What to test
 
-On the park bench photo, compare Conservative and Aggressive. Zoom in on
-the glasses, the raised hand and the dark suits. Does the stronger contrast
-hide any detail? Try AI 2× and a small album. Save a copy of one of your own
+Try Adaptive on a portrait, a group and an outdoor scene. Does the scene label
+fit? Compare Fine Detail and Conservative on grass or hair, with and without
+AI 2×. Under Choose Album, turn on Guide with samples. Adjust the lighting and
+check whether the settings work across a mixed selection. Save a copy of one of your own
 photos and check its camera, date and location in Photos. Copies can include GPS coordinates.
 Use TestFlight feedback to tell us your device, which settings you used and
 what looked wrong. Please leave private photos out of feedback screenshots.
