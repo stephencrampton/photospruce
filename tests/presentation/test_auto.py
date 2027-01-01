@@ -44,6 +44,32 @@ class AutoTests(unittest.TestCase):
                     self.assertEqual(image.getexif()[271], "Test camera")
                 self.assertEqual(original, self.photo.read_bytes())
 
+    def test_mobile_presets_and_slider_offsets_match_portable_exports(self):
+        for level in ("adaptive", "detail", "low-light", "backlit"):
+            with self.subTest(level=level):
+                mobile = self.root / f"{level}.png"
+                report = json.loads(process(str(self.photo), str(mobile), level, False, 7, -13, 5))
+                folder = self.root / level
+                folder.mkdir()
+                code, output = cli(
+                    "auto",
+                    self.photo,
+                    "--output-parent",
+                    folder,
+                    "--correction",
+                    level,
+                    "--brightness",
+                    7,
+                    "--shadows",
+                    -13,
+                    "--highlights",
+                    5,
+                )
+                self.assertEqual(code, 0, output)
+                self.assertEqual((folder / "Café_enhanced.png").read_bytes(), mobile.read_bytes())
+                if level == "adaptive":
+                    self.assertIn(report["scene"], output)
+
     def test_folder_errors_keep_successes_and_set_failure_status(self):
         broken = self.album / "0.jpg"
         broken.write_bytes(b"bad")

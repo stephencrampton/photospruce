@@ -117,9 +117,11 @@ def verify(source, folder):
             delta = pixel_difference(result, target, source.name)
             if delta.mean() > 0.1:
                 raise AssertionError("AI 2× pixel mismatch")
-    for level in ("conservative", "aggressive"):
+    for level in ("conservative", "aggressive", "adaptive"):
         result = json.loads((folder / f"{level}.json").read_text())
         report, target = mac_export(source, folder, "--correction", level)
+        if result["scene"] != [report["scene"] or ""]:
+            raise AssertionError((source.name, level, result["scene"], report["scene"]))
         unchanged = report["unchanged"]
         if result["review"] != report["review"] or unchanged != (
             result["decision"] == ["original"]

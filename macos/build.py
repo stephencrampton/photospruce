@@ -163,6 +163,8 @@ def smoke_test(resources: Path, work: Path) -> None:
             "--output-parent",
             work,
             "--upscale",
+            "--correction",
+            "adaptive",
         ],
         cwd=work,
         text=True,
@@ -173,6 +175,7 @@ def smoke_test(resources: Path, work: Path) -> None:
     for result in results:
         if (
             result.get("upscale_backend") in (None, "bicubic")
+            or not result.get("scene")
             or not result.get("result")
             or not Path(result["result"]).is_file()
             or result["unchanged"]

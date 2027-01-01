@@ -33,6 +33,11 @@ def auto(argv: Sequence[str]) -> int:
                 continue
             action = "Copied unchanged" if event["unchanged"] else "Enhanced"
             print(f"{progress} {action}: {event['result']}", flush=True)
+            if event.get("scene"):
+                print("  " + event["scene"], flush=True)
+            if offsets := event.get("preference_offsets"):
+                changes = [f"{key} {value:+d}" for key, value in offsets.items() if value]
+                print("  Profile: " + (", ".join(changes) or "no adjustment"), flush=True)
             if event["review"]:
                 print("  Check result: " + ", ".join(event["review"]), flush=True)
     except KeyboardInterrupt:

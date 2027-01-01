@@ -9,6 +9,7 @@ from PIL import Image
 
 from .. import faces
 from ..color import balance as color_balance
+from ..constants import APP_PRESETS
 from ..eval.diagnostics import (
     Diagnostics,
     Regions,
@@ -22,6 +23,8 @@ from ..eval.quality import review_signals, validate_candidate
 from ..image.regional import Denoiser, original, render_quality
 from ..image.restoration import Lighting, Plan, plan_for
 from ..timing import stage
+from .preferences import PreferenceModel, apply_offsets, features
+from .scene import Scene, classify, resolve
 
 
 @dataclass
@@ -32,15 +35,27 @@ class Analysis:
     plan: Plan
     balance: color_balance.Balance | None
     screen: tuple[float, float] | None
+    correction: str
+    scene: Scene | None
+    offsets: dict[str, int] | None
 
     @property
     def try_regional(self) -> bool:
         return self.balance is not None or needs_work(self.before, self.plan)
 
 
-def inspect_photo(image: Image.Image, correction: str, dehaze: str = "auto") -> Analysis:
-    if correction not in ("conservative", "aggressive", "detail"):
-        raise ValueError("Choose conservative, aggressive or detail correction")
+def inspect_photo(
+    image: Image.Image,
+    correction: str,
+    dehaze: str = "auto",
+    *,
+    lighting: Lighting = Lighting(),
+    preferences: PreferenceModel | None = None,
+) -> Analysis:
+    if preferences is not None and correction != "adaptive":
+        raise ValueError("Use adaptive correction with a preference profile")
+    if correction not in APP_PRESETS:
+        raise ValueError("Unknown correction. Choose from " + ", ".join(APP_PRESETS))
     if dehaze not in ("auto", "off", "on"):
         raise ValueError("Choose auto, off or on for dehaze")
     with stage("features"):
@@ -52,7 +67,14 @@ def inspect_photo(image: Image.Image, correction: str, dehaze: str = "auto") -> 
         regions = Regions(flat, texture, faces.detect(small))
     with stage("diagnostics"):
         before = measure(image, small, regions)
+        scene = classify(y, regions.faces) if correction == "adaptive" else None
+        correction, lighting = resolve(correction, scene, lighting)
         plan = plan_for(before, correction, dehaze)
+        plan.lighting = lighting
+        offsets = None
+        if preferences is not None:
+            offsets = preferences.predict(features(small, regions, before))
+            apply_offsets(plan, offsets)
         # Persistent colour across multiple tonal bands can survive RGB offsets.
         balance = color_balance.estimate(original_preview)
         screen = (
@@ -60,7 +82,7 @@ def inspect_photo(image: Image.Image, correction: str, dehaze: str = "auto") -> 
             if before.medium > 4.5 and before.medium > 0.85 * before.fine
             else None
         )
-    return Analysis(small, regions, before, plan, balance, screen)
+    return Analysis(small, regions, before, plan, balance, screen, correction, scene, offsets)
 
 
 def wants_model(d: Diagnostics) -> bool:
@@ -92,16 +114,16 @@ def enhance(
     *,
     review_sheet: bool = True,
     lighting: Lighting = Lighting(),
+    preferences: PreferenceModel | None = None,
 ) -> tuple[Image.Image, dict[str, object], Image.Image | None]:
     """Run Quality correction and return the accepted image, report and optional review sheet."""
     start = time.perf_counter()
     name = "quality-" + correction
     if forced and forced not in ("original", name):
         raise ValueError("Use the same Quality correction as the reviewed run")
-    analysis = inspect_photo(image, correction, dehaze)
+    analysis = inspect_photo(image, correction, dehaze, lighting=lighting, preferences=preferences)
     before, plan, regions = analysis.before, analysis.plan, analysis.regions
-    plan.lighting = lighting
-    adjusted = lighting != Lighting()
+    adjusted = plan.lighting != Lighting()
     small, balance, screen = analysis.small, analysis.balance, analysis.screen
     preview_s = time.perf_counter() - start
     errors = {}
@@ -134,7 +156,7 @@ def enhance(
                 balance,
                 forced,
                 # A requested lighting change can be useful without increasing contrast.
-                offer_weak=correction == "aggressive" or adjusted,
+                offer_weak=analysis.correction == "aggressive" or adjusted,
             )
         render_info["candidate_face_compatibility"] = result.face_compatibility
         if errors:
@@ -161,7 +183,7 @@ def enhance(
         preview_s=round(preview_s, 4),
         quality=dict(
             **render_info,
-            correction=correction,
+            correction=analysis.correction,
             dehaze=dehaze,
             faces=len(regions.faces),
             model="scunet" if guide_size is not None else None,
@@ -174,6 +196,10 @@ def enhance(
             after=after.report(),
         ),
     )
+    if analysis.offsets is not None:
+        report["preference_offsets"] = analysis.offsets
+    if analysis.scene is not None:
+        report["scene"] = analysis.scene.summary
     return target, report, review
 
 
@@ -184,10 +210,17 @@ def app_edit(
     upscale: bool = False,
     mobile: bool = False,
     lighting: Lighting = Lighting(),
+    preferences: PreferenceModel | None = None,
 ) -> tuple[Image.Image, dict[str, object]]:
     """Apply the offline settings shared by both Apple apps and spruce auto."""
     target, report, _ = enhance(
-        image, None, correction, "auto", review_sheet=False, lighting=lighting
+        image,
+        None,
+        correction,
+        "auto",
+        review_sheet=False,
+        lighting=lighting,
+        preferences=preferences,
     )
     if upscale:
         from ..image.upscale import upscale as double

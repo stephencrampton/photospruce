@@ -9,6 +9,16 @@ from PIL import Image, ImageOps
 from ..image.photos import capture_metadata, save_photo
 from ..image.restoration import Lighting
 from ..orchestration.automatic import app_edit
+from ..orchestration.preferences import PreferenceModel
+from ..orchestration.scene import describe
+
+
+def describe_scene(source: str) -> str:
+    """Label a bounded, oriented lighting preview supplied by the photo picker."""
+    with Image.open(source, formats=["PNG"]) as photo:
+        if max(photo.size) > 960:
+            raise ValueError("Use a thumbnail for scene previews.")
+        return describe(photo).summary
 
 
 def process(
@@ -19,6 +29,8 @@ def process(
     brightness: int = 0,
     shadows: int = 0,
     highlights: int = 0,
+    *,
+    preferences: PreferenceModel | None = None,
 ) -> str:
     """Accept an extensionless Photos export or a PNG decoded by ImageIO."""
     with Image.open(source, formats=["JPEG", "PNG"]) as photo:
@@ -39,6 +51,7 @@ def process(
             upscale=upscale,
             mobile=True,
             lighting=Lighting(brightness, shadows, highlights),
+            preferences=preferences,
         )
         if upscale or report["method"] != "original":
             output = Path(destination)

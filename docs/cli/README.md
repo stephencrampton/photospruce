@@ -15,6 +15,7 @@ The first `uv run` prepares Python 3.12 and the locked dependencies automaticall
 ```sh
 uv run spruce auto docs/benchmarks/fixtures/ParkBench.jpeg
 uv run spruce auto "Family Photos"
+uv run spruce auto "Family Photos" --correction adaptive --shadows 10 --highlights -5
 uv run spruce auto "Family Photos" --no-subfolders --correction conservative
 uv run spruce auto docs/benchmarks/fixtures/ParkBench.jpeg --upscale --output-parent "Finished Photos"
 uv run spruce auto --help
@@ -24,6 +25,13 @@ uv run spruce auto --help
   The app checks each edit, retries weaker corrections where appropriate and
   reports anything worth reviewing. It uses bundled models and local filters
   even if you have installed other models.
+- **Adaptive** matches the iPhone and iPad default. Use `--correction adaptive` to
+  choose settings for each photo and print the scene label. Choose `conservative`,
+  `aggressive`, `detail`, `backlit` or `low-light` for a fixed preset.
+  `--brightness`, `--shadows` and `--highlights` take integer offsets from −100
+  to 100. Zero leaves the preset unchanged.
+- **Personal profiles** can adjust Adaptive edits with `--profile PROFILE.json`.
+  [Train a profile](../preferences.md) using examples of your preferred edits.
 - **Output** goes beside the source. `--output-parent` selects an existing parent
   folder. Keep it outside the input folder. Edits use JPEG for JPEG and HEIF
   inputs, and PNG for PNG. A changed `scan.heic` becomes `scan_enhanced.heic.jpg`.

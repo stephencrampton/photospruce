@@ -9,6 +9,8 @@ OUTPUTS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}
 INPUTS = {**OUTPUTS, ".heic": "HEIF", ".heif": "HEIF"}
 
 
+APP_PRESETS = ("adaptive", "conservative", "aggressive", "detail", "backlit", "low-light")
+
 DEFAULT_SEEDVR = "seedvr2-3b-4bit"
 MODEL_LABELS = {
     DEFAULT_SEEDVR: "SeedVR2 3B 4-bit",

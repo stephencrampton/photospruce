@@ -8,6 +8,7 @@ private struct Event: Decodable {
     let result: String?
     let unchanged: Bool?
     let review: [String]?
+    let scene: String?
     let upscale_backend: String?
     let face_compatibility: Double?
     let error: String?
@@ -182,6 +183,7 @@ final class Session: ObservableObject {
             photos[i].review = event.review ?? []
             photos[i].upscaleBackend = event.upscale_backend
             photos[i].faceCompatibility = event.face_compatibility
+            photos[i].scene = event.scene
             completed += 1
             if event.error != nil { failed += 1 }
         } else {

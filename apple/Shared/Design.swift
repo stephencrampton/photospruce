@@ -24,12 +24,13 @@ enum Comparison: String, CaseIterable {
 }
 
 enum Correction: String, CaseIterable {
-    case conservative, aggressive
+    case conservative, aggressive, adaptive
     static let initial = Correction.aggressive
 
     var title: String { rawValue.capitalized }
     var hint: String {
         switch self {
+        case .adaptive: "Adjust each photo for people, lighting and fine texture."
         case .conservative: "Gentle adjustments to tone, colour and detail."
         case .aggressive: "Richer colour, clearer shadows and more detail in small or overexposed faces."
         }

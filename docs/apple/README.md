@@ -51,7 +51,7 @@ if the shadows in the suits look too dark.
 
 ## Choose a preset and adjust lighting on iPhone or iPad
 
-**Adaptive** is the mobile default. It uses on-device face and person detection,
+**Adaptive** is the mobile default. The Python engine uses local face and person detection,
 the spread of light and dark tones, and the amount of fine texture. It starts
 gently on close portraits, keeps stronger small-face correction for people in a
 wider scene and uses less smoothing for detailed scenes in good light.
@@ -62,7 +62,8 @@ Tap the preset name to choose **Conservative**, **Aggressive**, **Fine Detail**,
 **Backlit** or **Low Light**. Try Fine Detail for grass and hair. It can also
 retain more grain. **AI 2×** is optional with every preset.
 
-Tap **Lighting** to change brightness, shadows or highlights. Use **Show original**
+Tap **Lighting** to change brightness, shadows or highlights. Sliders start at zero
+and adjust the selected preset. Use **Show original**
 to compare a single photo. Reset returns to the chosen preset’s starting values.
 Choosing a new preset resets the sliders. Tap **Done**, then **Enhance Photo**
 to apply the settings at full resolution. The small lighting preview skips AI 2×.
@@ -116,7 +117,7 @@ pixels may differ from Mac decoding even with identical settings.
 3. Run `open dist/PhotoSpruce.dmg` or double-click the DMG in Finder. Drag
    **PhotoSpruce** to **Applications**, eject the disk image and open the app.
 4. Click **Open Photo** or **Open Folder**. Leave **Aggressive** selected or
-   choose **Conservative**. Optionally turn on **AI 2×**. Click **Enhance Photo**
+   choose **Conservative** or **Adaptive**. Optionally turn on **AI 2×**. Click **Enhance Photo**
    or **Enhance Folder**. For Apple Photos, export the photos to a folder first.
 5. Use the arrow keys to move between photos. Drag the divider in **Split**,
    or choose **Side by Side** and double-click to zoom. **Show in Finder**
@@ -138,9 +139,10 @@ workflow](https://developer.apple.com/documentation/security/notarizing-macos-so
 
 ## What matches across devices
 
-With Conservative or Aggressive and neutral sliders, the apps and `spruce auto`
-use the same correction, face checks, review
-decisions and optional 2× enlargement. Edited copies retain available capture
+Run `spruce auto "Family Photos" --correction adaptive` to use the mobile
+default on Linux or macOS. The Mac interface and the CLI start with Aggressive.
+For matching settings, the apps and CLI use the same Python correction, face
+checks, review decisions and optional 2× enlargement. Edited copies retain available capture
 details and GPS coordinates. The Mac and CLI save a complete folder with
 unchanged files copied exactly. On iOS, you choose which edits to save to
 Photos. Mobile has smaller image limits and uses Apple's HEIF decoder.

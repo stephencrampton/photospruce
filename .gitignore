@@ -49,3 +49,7 @@ PhotoSpruce-picks*.json
 xcuserdata/
 *.xcuserstate
 DerivedData/
+
+# Local preference examples and trained profiles
+*.preferences.json
+*.preferences.jsonl

@@ -14,7 +14,7 @@ number for each upload.
 ```sh
 make check
 make test-mobile test-album
-make ios-archive BUILD_NUMBER=5
+make ios-archive BUILD_NUMBER=6
 ```
 
 The archive target signs locally with the team selected in Xcode. It checks
@@ -42,7 +42,7 @@ in the app independently of the tester agreement.
 1. Use the PhotoSpruce iOS record in [App Store Connect](https://appstoreconnect.apple.com/apps).
    Its primary language is English (United States). Xcode uses
    `com.stephencrampton.PhotoSpruce.mobile` for both the bundle ID and SKU.
-2. Open `build/PhotoSpruce-5.xcarchive` in Xcode Organizer. Validate it, then
+2. Open `build/PhotoSpruce-6.xcarchive` in Xcode Organizer. Validate it, then
    choose **Distribute App → App Store Connect** using automatic signing.
    **TestFlight Internal Only** excludes external friends.
 3. Once processed, check the build number and resolve any warnings. Enter

@@ -26,13 +26,13 @@ func runSmokeTest() async {
                 }
                 try (edit.upscaleBackend ?? "unknown").write(to: item.appendingPathComponent("backend"), atomically: true, encoding: .utf8)
             }
-            for level in [Preset.conservative, .aggressive] {
+            for level in [Preset.conservative, .aggressive, .adaptive] {
                 let photo = try await MobileEngine.shared.enhance(source, settings: EditSettings(level))
-                let name = level.correction
+                let name = level.rawValue
                 if let result = photo.result {
                     try FileManager.default.moveItem(at: result, to: item.appendingPathComponent(name + ".output"))
                 }
-                let record = ["review": photo.review, "decision": [photo.unchanged ? "original" : "edited"]]
+                let record = ["scene": [photo.scene ?? ""], "review": photo.review, "decision": [photo.unchanged ? "original" : "edited"]]
                 try JSONEncoder().encode(record).write(to: item.appendingPathComponent(name + ".json"))
             }
         }
@@ -43,31 +43,20 @@ func runSmokeTest() async {
 }
 
 private func testGuidance(_ root: URL) async throws {
-    func profile(_ area: CGFloat, _ human: Bool, _ edges: Double = 0) -> SceneProfile {
-        SceneProfile.classify(faceArea: area, person: human, low: 35, median: 130,
-                              high: 195, edgeFraction: edges)
-    }
-    let auto = EditSettings()
     guard PhotoBatch.sampleIndices(count: 2) == [0, 1],
           PhotoBatch.sampleIndices(count: 100).prefix(3) == [0, 50, 99],
-          PhotoBatch.sampleIndices(count: 100).count <= 7,
-          profile(0.1, true).resolve(auto).preset == .conservative,
-          profile(0.01, false).subject == .people,
-          profile(0, true).resolve(auto).lighting.shadows > 0,
-          profile(0, false).resolve(auto).preset == .aggressive,
-          profile(0, false, 0.5).resolve(auto).preset == .detail,
-          profile(0.1, true).resolve(EditSettings(.backlit)) == EditSettings(.backlit)
+          PhotoBatch.sampleIndices(count: 100).count <= 7
     else { throw AlbumError.guidance }
     let source = root.appendingPathComponent("clean/original")
     let sample = try await MobileEngine.shared.thumbnail(.photo(source))
     defer { try? FileManager.default.removeItem(at: sample.url) }
-    var guided = auto
+    var guided = EditSettings()
     guided.lighting = Lighting(brightness: 30, shadows: 25, highlights: -20)
-    let preview = try await MobileEngine.shared.enhance(sample.url, settings: guided, profile: sample.profile)
+    let preview = try await MobileEngine.shared.enhance(sample.url, settings: guided)
     defer { if let url = preview.result { try? FileManager.default.removeItem(at: url) } }
     let photo = try await MobileEngine.shared.enhance(source, settings: guided)
     guard let copy = photo.result, preview.result != nil, photo.scene == preview.scene,
-          photo.scene != nil else { throw AlbumError.guidance }
+          photo.scene == sample.scene else { throw AlbumError.guidance }
     try FileManager.default.moveItem(at: copy, to: root.appendingPathComponent("guided.png"))
 }
 

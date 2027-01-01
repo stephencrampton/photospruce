@@ -10,5 +10,6 @@ NS_ASSUME_NONNULL_BEGIN
                        shadows:(NSInteger)shadows
                     highlights:(NSInteger)highlights
                          error:(NSError **)error;
++ (nullable NSString *)scene:(NSString *)source error:(NSError **)error;
 @end
 NS_ASSUME_NONNULL_END

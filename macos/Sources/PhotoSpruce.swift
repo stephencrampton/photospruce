@@ -124,6 +124,8 @@ struct Workspace: View {
                     Text("Original kept").foregroundStyle(jade)
                 } else if !photo.review.isEmpty {
                     Text("Check result · " + photo.review.joined(separator: ", ")).foregroundStyle(.orange)
+                } else if let scene = photo.scene {
+                    Text(scene).foregroundStyle(.secondary)
                 } else if photo.faceSummary == nil {
                     Text(photo.id.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary)
                 }

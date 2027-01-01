@@ -5,7 +5,7 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 
-from ..constants import INPUTS, OUTPUTS
+from ..constants import APP_PRESETS, INPUTS, OUTPUTS
 from ..orchestration.files import PACKAGES, STATE, linked, roots, scan, signature
 
 
@@ -70,9 +70,15 @@ def events(args: argparse.Namespace) -> Iterator[dict]:
 
     from ..constants import MIB
     from ..image.photos import capture_metadata
+    from ..image.restoration import Lighting
     from ..orchestration.automatic import app_edit
     from ..orchestration.output import decode, save_result
+    from ..orchestration.preferences import PreferenceModel
 
+    if args.profile and args.correction != "adaptive":
+        raise ValueError("Use --correction adaptive with --profile")
+    preferences = PreferenceModel.load(args.profile) if args.profile else None
+    lighting = Lighting(args.brightness, args.shadows, args.highlights)
     out, single = output(args, args.source.is_dir())
     for index, photo in enumerate(photos):
         source = root / photo
@@ -82,7 +88,13 @@ def events(args: argparse.Namespace) -> Iterator[dict]:
             expected = signature(source)
             memory = psutil.virtual_memory()
             image = decode(source, out, memory.available // MIB, memory.total // MIB)
-            target, report = app_edit(image, args.correction, upscale=args.upscale)
+            target, report = app_edit(
+                image,
+                args.correction,
+                upscale=args.upscale,
+                lighting=lighting,
+                preferences=preferences,
+            )
             unchanged = report["method"] == "original" and not args.upscale
             relative, _ = save_result(
                 source,
@@ -105,8 +117,17 @@ def events(args: argparse.Namespace) -> Iterator[dict]:
                 unchanged=unchanged,
                 upscale_backend=report.get("upscale_backend"),
                 review=report["reasons"],
+                scene=report.get("scene"),
+                preference_offsets=report.get("preference_offsets"),
                 face_compatibility=report["face_compatibility"],
             )
+
+
+def lighting_value(text: str) -> int:
+    value = int(text)
+    if not -100 <= value <= 100:
+        raise argparse.ArgumentTypeError("choose a number between -100 and 100")
+    return value
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -115,10 +136,21 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--no-subfolders", dest="recursive", action="store_false")
     parser.add_argument(
         "--correction",
-        choices=("conservative", "aggressive"),
+        choices=APP_PRESETS,
         default="aggressive",
         help="Default: %(default)s",
     )
+    parser.add_argument(
+        "--profile", type=Path, help="Learned JSON profile for --correction adaptive"
+    )
+    for field in ("brightness", "shadows", "highlights"):
+        parser.add_argument(
+            "--" + field,
+            type=lighting_value,
+            default=0,
+            metavar="N",
+            help="Adjustment relative to the preset (-100 to 100)",
+        )
     parser.add_argument("--upscale", action="store_true", help="Double width and height")
     parser.set_defaults(mode="quality")
 

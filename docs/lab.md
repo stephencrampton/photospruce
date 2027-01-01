@@ -4,6 +4,8 @@ Lab is the MIT-licensed Python workspace for comparing enhancement methods.
 It asks two questions. Did an edit improve the measured defects? Did it
 introduce a problem elsewhere? Neither question establishes human preference.
 
+[Train a personal adjustment profile](preferences.md) using preferred edits and compare ridge regression with nearest neighbours.
+
 ## Run an experiment
 
 From the repository root with [uv](https://docs.astral.sh/uv/) installed, run

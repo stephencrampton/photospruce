@@ -17,6 +17,8 @@ image/regional.py
 image/restoration.py
 orchestration/__init__.py
 orchestration/automatic.py
+orchestration/scene.py
+orchestration/preferences.py
 presentation/__init__.py
 image/accelerate.py
 image/filters.metal

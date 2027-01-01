@@ -4,42 +4,23 @@ struct Lighting: Equatable {
     var brightness = 0.0
     var shadows = 0.0
     var highlights = 0.0
-
-    func adding(_ bias: Lighting) -> Lighting {
-        func bound(_ value: Double) -> Double { min(100, max(-100, value)) }
-        return Lighting(brightness: bound(brightness + bias.brightness),
-                        shadows: bound(shadows + bias.shadows),
-                        highlights: bound(highlights + bias.highlights))
-    }
 }
 
 enum Preset: String, CaseIterable {
-    case adaptive = "Adaptive"
-    case conservative = "Conservative"
-    case aggressive = "Aggressive"
-    case detail = "Fine Detail"
-    case backlit = "Backlit"
-    case lowLight = "Low Light"
+    case adaptive, conservative, aggressive, detail, backlit
+    case lowLight = "low-light"
 
-    var correction: String {
+    var title: String {
         switch self {
-        case .detail: "detail"
-        case .aggressive: Correction.aggressive.rawValue
-        default: Correction.conservative.rawValue
-        }
-    }
-
-    var lighting: Lighting {
-        switch self {
-        case .backlit: Lighting(shadows: 60, highlights: -35)
-        case .lowLight: Lighting(brightness: 35, shadows: 30)
-        default: Lighting()
+        case .detail: "Fine Detail"
+        case .lowLight: "Low Light"
+        default: rawValue.capitalized
         }
     }
 
     var hint: String {
         switch self {
-        case .adaptive: "Adjust each photo for people, lighting and fine texture."
+        case .adaptive: Correction.adaptive.hint
         case .conservative: Correction.conservative.hint
         case .aggressive: Correction.aggressive.hint
         case .detail: "Less smoothing for grass, hair and fine textures. May retain more grain."
@@ -56,7 +37,7 @@ struct EditSettings: Equatable {
 
     init(_ preset: Preset = .adaptive, upscale: Bool = false) {
         self.preset = preset
-        lighting = preset.lighting
+        lighting = Lighting()
         self.upscale = upscale
     }
 }
@@ -73,14 +54,14 @@ struct AdjustmentControls: View {
                     get: { settings.preset },
                     set: { settings = EditSettings($0, upscale: settings.upscale) }
                 )) {
-                    ForEach(Preset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(Preset.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             } label: {
-                Label(settings.preset.rawValue, systemImage: "chevron.up.chevron.down")
-            }.accessibilityLabel("Preset, " + settings.preset.rawValue)
+                Label(settings.preset.title, systemImage: "chevron.up.chevron.down")
+            }.accessibilityLabel("Preset, " + settings.preset.title)
             Spacer()
             Button { editingLight = true } label: {
-                Label(settings.lighting == settings.preset.lighting ? "Lighting" : "Lighting •",
+                Label(settings.lighting == Lighting() ? "Lighting" : "Lighting •",
                       systemImage: "slider.horizontal.3")
             }
         }
@@ -90,6 +71,11 @@ struct AdjustmentControls: View {
         }
         UpscaleToggle(enabled: $settings.upscale)
     }
+}
+
+struct SamplePhoto {
+    let url: URL
+    let scene: String
 }
 
 enum LightingSample {
@@ -159,7 +145,7 @@ struct LightingEditor: View {
                     try? FileManager.default.removeItem(at: item.url)
                     return
                 }
-                if thumbnails.contains(where: { $0.profile == item.profile }) {
+                if thumbnails.contains(where: { $0.scene == item.scene }) {
                     reserve.append(item)
                 } else {
                     thumbnails.append(item)
@@ -212,8 +198,8 @@ struct LightingEditor: View {
             slider("Brightness", value: $draft.brightness)
             slider("Shadows", value: $draft.shadows)
             slider("Highlights", value: $draft.highlights)
-            Button("Reset to " + settings.preset.rawValue) { draft = settings.preset.lighting }
-                .disabled(draft == settings.preset.lighting)
+            Button("Reset to " + settings.preset.title) { draft = Lighting() }
+                .disabled(draft == Lighting())
             if let batchSize {
                 Text("Adjust lighting for all \(batchSize) selected \(batchSize == 1 ? "photo" : "photos"). Review before saving.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -248,7 +234,7 @@ private struct LightingPreview: View {
 
     var body: some View {
         VStack {
-            Text(thumbnail.profile.summary).font(.caption.weight(.medium)).foregroundStyle(jade)
+            Text(thumbnail.scene).font(.caption.weight(.medium)).foregroundStyle(jade)
             if let frame = showingOriginal ? original : image ?? original {
                 Image(decorative: frame, scale: 1).resizable().scaledToFit()
             }
@@ -269,7 +255,7 @@ private struct LightingPreview: View {
                 var edit = settings
                 edit.lighting = draft
                 edit.upscale = false
-                let photo = try await MobileEngine.shared.enhance(thumbnail.url, settings: edit, profile: thumbnail.profile)
+                let photo = try await MobileEngine.shared.enhance(thumbnail.url, settings: edit)
                 defer { if let url = photo.result { try? FileManager.default.removeItem(at: url) } }
                 let frame = await preview(photo.result ?? thumbnail.url, limit: 640)
                 try Task.checkCancellation()

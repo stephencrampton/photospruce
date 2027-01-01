@@ -29,6 +29,7 @@ actor MobileEngine {
         let upscale_backend: String?
         let face_compatibility: Double?
         let reasons: [String]
+        let scene: String?
     }
 
     /// JPEG and PNG go straight to Pillow. ImageIO supplies an oriented lossless
@@ -91,7 +92,12 @@ actor MobileEngine {
             try? FileManager.default.removeItem(at: output)
             throw Failure.write
         }
-        return SamplePhoto(url: output, profile: SceneProfile.analyze(frame))
+        do {
+            return SamplePhoto(url: output, scene: try PythonBridge.scene(output.path))
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
     }
 
     private func sampleFrame(_ source: CGImageSource) -> CGImage? {
@@ -103,24 +109,15 @@ actor MobileEngine {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    func enhance(_ url: URL, settings requested: EditSettings, profile: SceneProfile? = nil) throws -> Photo {
+    func enhance(_ url: URL, settings: EditSettings) throws -> Photo {
         try Task.checkCancellation()
         let folder = url.deletingLastPathComponent()
         let (input, outputExtension) = try autoreleasepool { try prepare(url) }
         defer { if input != url { try? FileManager.default.removeItem(at: input) } }
-        var scene = profile
-        if requested.preset == .adaptive && scene == nil {
-            scene = autoreleasepool {
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let frame = sampleFrame(source) else { return nil }
-                return SceneProfile.analyze(frame)
-            }
-        }
-        let settings = scene?.resolve(requested) ?? requested
         let destination = folder.appendingPathComponent(UUID().uuidString)
             .appendingPathExtension(outputExtension)
         let report = try PythonBridge.process(input.path, destination: destination.path,
-                                              correction: settings.preset.correction, upscale: settings.upscale,
+                                              correction: settings.preset.rawValue, upscale: settings.upscale,
                                               brightness: Int(settings.lighting.brightness),
                                               shadows: Int(settings.lighting.shadows),
                                               highlights: Int(settings.lighting.highlights))
@@ -128,6 +125,6 @@ actor MobileEngine {
         let result = decision.output.map { folder.appendingPathComponent($0) }
         return Photo(id: url, result: result, unchanged: result == nil, review: decision.reasons,
                      upscaleBackend: decision.upscale_backend, faceCompatibility: decision.face_compatibility,
-                     scene: requested.preset == .adaptive ? scene?.summary : nil)
+                     scene: decision.scene)
     }
 }

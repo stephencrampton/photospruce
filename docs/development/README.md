@@ -54,8 +54,8 @@ and processing tests on Linux and Windows. On any platform, use
 
 Install an iOS simulator runtime with iPhone and iPad simulators in Xcode.
 The tests use a dedicated bundle ID and public fixtures. Album tests create
-and delete their own simulator. The parity test compares both correction levels,
-keep decisions, review reasons, saved pixels, metadata, transparency and 2×
+and delete their own simulator. The parity test compares Conservative, Aggressive,
+Adaptive, scene labels, keep decisions, review reasons, saved pixels, metadata, transparency and 2×
 output. HEIF decoding allows a small pixel tolerance. These tests measure
 the results of processing, independent of device speed.
 
@@ -71,6 +71,21 @@ for Pillow, NumPy and OpenCV. It checks each download against
 `build/mobile-deps/`. Only the build Mac downloads code. Xcode's user script
 sandbox is disabled for this target because packaging creates nested framework
 files. The installed app runs in the standard iOS sandbox.
+
+## Shared photo analysis
+
+[Scene analysis](../../photospruce/orchestration/scene.py) uses YuNet face boxes
+from the normal quality analysis and OpenCV’s built-in person detector when
+there are no faces. It measures brightness, tonal range and fine texture.
+The shared Python engine resolves the chosen preset and user offsets before
+rendering and validating an edit. Swift supplies the selected preset, lighting
+offsets, file paths and enlargement option. It handles Photos permissions,
+thumbnail presentation and ImageIO decoding for formats such as HEIC.
+
+Use `describe(image)` for a scene label without rendering. For an oriented
+Pillow image, `app_edit(image, "adaptive")` returns the pixels and a report.
+Inspect `report["scene"]`, `report["quality"]["correction"]` and
+`report["quality"]["plan"]["lighting"]` to see which settings the engine chose.
 
 ## Python entry points
 
